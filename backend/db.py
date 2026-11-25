@@ -180,7 +180,7 @@ def mark_stale_audits() -> list[str]:
     stale: list[str] = []
     with write_tx() as conn:
         rows = conn.execute(
-            "SELECT id FROM audits WHERE status IN ('queued','running','awaiting_review')"
+            "SELECT id FROM audits WHERE status IN ('queued','running')"
         ).fetchall()
         for row in rows:
             stale.append(row["id"])
