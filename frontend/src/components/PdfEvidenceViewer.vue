@@ -1,9 +1,9 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import * as pdfjsLib from 'pdfjs-dist'
 // 由 Vite 打包成独立资源并给出最终 URL；
 // 用 document.baseURI 解析，保证 hash 路由的深链接（#/audit/xxx）也能加载。
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import workerAssetUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import AppIcon from './AppIcon.vue'
 import { clamp01 } from '../utils/format'
 
@@ -16,32 +16,47 @@ const resolveUrl = (u) => {
 }
 
 /**
- * 有些静态服务器会把 .mjs 当成 text/plain 返回，浏览器对 module worker 做严格 MIME 校验，
- * 直接使用资源地址会报 "Failed to load module script"。这里先取回脚本源码，
- * 再用 Blob（text/javascript）作为 worker 地址，避免依赖服务器的 MIME 配置。
+ * PDF.js 6 用 new Worker(src, { type: 'module' }) 启动解析线程，Windows/Chromium 上有两个坑：
+ * 1. 静态服务器把 .mjs 当 text/plain / octet-stream 返回时，模块脚本的 MIME 校验会失败，
+ *    PDF.js 会静默退回主线程假 worker（看着"能用"，但没有实际 worker）；
+ * 2. 把 worker 源码包成 blob: 时，worker 里的 import.meta.url 变成 blob:，
+ *    按需动态 import 的资源相对路径随之失效。
+ * 所以先探一次资源的 MIME：确实是 JS 就直连（真实 worker + 正确的资源基准），
+ * 否则才退回 Blob 包装（text/javascript），保证 MIME 不规范的静态站点也能起 worker。
  */
+async function pickWorkerSrc() {
+  const assetUrl = resolveUrl(workerAssetUrl)
+  let type = ''
+  try {
+    const res = await fetch(assetUrl, { method: 'HEAD', cache: 'no-store' })
+    if (res.ok) type = String(res.headers.get('content-type') || '').toLowerCase()
+  } catch {
+    /* 探测失败按未知 MIME 处理 */
+  }
+  if (!type || /(javascript|ecmascript)/.test(type)) return assetUrl
+  try {
+    const res = await fetch(assetUrl)
+    if (res.ok) {
+      const code = await res.text()
+      if (code && code.length > 1000) {
+        return URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
+      }
+    }
+  } catch {
+    /* 取不到源码时退回资源地址，交给 pdf.js 自行降级 */
+  }
+  return assetUrl
+}
+
 let workerReady = null
 function ensureWorker() {
   if (!workerReady) {
-    const assetUrl = resolveUrl(workerUrl)
-    workerReady = (async () => {
-      try {
-        const res = await fetch(assetUrl)
-        if (!res.ok) throw new Error('HTTP ' + res.status)
-        const code = await res.text()
-        if (!code || code.length < 1000) throw new Error('worker 内容异常')
-        const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
-        pdfjsLib.GlobalWorkerOptions.workerSrc = blobUrl
-      } catch {
-        // 取不到源码时退回资源地址，交给 pdf.js 自行降级
-        pdfjsLib.GlobalWorkerOptions.workerSrc = assetUrl
-      }
-    })()
+    workerReady = pickWorkerSrc()
+      .then((src) => { pdfjsLib.GlobalWorkerOptions.workerSrc = src })
+      .catch(() => { /* ignore */ })
   }
   return workerReady
 }
-
-ensureWorker()
 
 const props = defineProps({
   /** PDF 地址（同源，如 /api/audits/<id>/pdf） */
@@ -70,11 +85,24 @@ const currentPage = ref(1)
 const lineRows = ref([])
 const pageDims = ref({})
 const textLoading = ref(false)
-const renderedPages = ref([])
 
 const pdfDoc = shallowRef(null)
 const pageCache = shallowRef(new Map())
+
+/** 每页当前的渲染任务：缩放/切页时必须先取消，否则同一 canvas 会撞上 pdf.js 的并发保护 */
 const renderTasks = new Map()
+/** 每页的绘制队列：同一 canvas 上的多次 render 必须串行 */
+const paintQueue = new Map()
+/** 每页最近一次渲染请求的序号：等待期间若又发起新请求，旧结果必须丢弃 */
+const paintSeq = new Map()
+/** getPage 的并发去重 */
+const pendingPages = new Map()
+/** 已真正画上像素的页（调试/暴露用） */
+const paintedPages = ref([])
+let loadToken = 0
+let paintQueued = false
+let resizeRaf = 0
+let fitObserver = null
 
 const DEFAULT_ASPECT = 1.294
 
@@ -146,6 +174,11 @@ const activePage = computed(() => {
   return Number(props.page) || 1
 })
 
+/**
+ * 需要展示（并逐页真实绘制）的页面。
+ * 注意：它同时驱动模板里的 v-for，切换核验项时 page-slot / canvas 会被销毁重建，
+ * 所以任何"因为尺寸缓存还在就跳过渲染"的判断都会留下空白画布。
+ */
 const evidencePages = computed(() => {
   const set = new Set()
   ;(props.rects || []).forEach((r) => set.add(Number(r.page) || 1))
@@ -189,7 +222,7 @@ function lineStyle(row) {
 
 function scrollToActive(smooth = true) {
   const host = scroller.value
-  const slot = pagesEl.value?.querySelector(`[data-page-slot="${activePage.value}"]`)
+  const slot = pagesEl.value?.querySelector('[data-page-slot="' + activePage.value + '"]')
   if (!host || !slot) return
   const top = slot.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop - 10
   host.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' })
@@ -212,62 +245,149 @@ function updateCurrentPage() {
 }
 
 async function loadPage(n) {
-  if (!pdfDoc.value) return null
+  const doc = pdfDoc.value
+  if (!doc) return null
   if (pageCache.value.has(n)) return pageCache.value.get(n)
-  const page = await pdfDoc.value.getPage(n)
-  pageCache.value.set(n, page)
-  return page
+  let pending = pendingPages.get(n)
+  if (!pending) {
+    pending = doc.getPage(n).then((page) => {
+      if (pdfDoc.value === doc) pageCache.value.set(n, page)
+      return page
+    })
+    pendingPages.set(n, pending)
+    const clear = () => { if (pendingPages.get(n) === pending) pendingPages.delete(n) }
+    pending.then(clear, clear)
+  }
+  try {
+    return await pending
+  } catch {
+    return null
+  }
 }
 
+/** 容器宽度 → 适配宽度；容器还没有宽度时不做决定（避免用 0 把页面缩成 300px） */
+function measureFit() {
+  const host = scroller.value
+  if (!host) return false
+  const avail = host.clientWidth
+  if (!avail) return false
+  const next = Math.max(300, Math.min(900, Math.round(avail - 26)))
+  if (next === fitWidth.value) return false
+  fitWidth.value = next
+  return true
+}
+
+/**
+ * 把第 n 页真正画进「当前 DOM 里的」canvas。
+ *
+ * 这是本次修复的核心：v-for 切换证据页时 page-slot 会被销毁再创建，
+ * 旧的 canvas 已不在文档中；pageDims 只是尺寸缓存，不能代表像素还在。
+ * 因此每次调用都重新查询 canvas，绝不因为 pageDims 命中就跳过渲染。
+ */
 async function renderPage(n) {
-  const host = pagesEl.value?.querySelector(`[data-page-slot="${n}"]`)
-  if (!host || !pdfDoc.value) return
-  const page = await loadPage(n)
-  if (!page) return
+  const num = Number(n)
+  if (!num || !pdfDoc.value) return false
+  // 同一页的绘制串行化：并发两次 render 会撞上 pdf.js 的 "same canvas" 保护
+  const doc = pdfDoc.value
+  const prev = paintQueue.get(num) || Promise.resolve()
+  const job = prev.then(() => paintPage(num, doc), () => paintPage(num, doc))
+  paintQueue.set(num, job)
+  job.then(() => { if (paintQueue.get(num) === job) paintQueue.delete(num) }, () => {})
+  return job
+}
+
+async function paintPage(num, doc) {
+  if (!doc || pdfDoc.value !== doc) return false
+
+  // 先取页对象（有缓存），拿到后再查 DOM：等待期间 v-for 可能已经重建过 canvas
+  const page = await loadPage(num)
+  if (!page || pdfDoc.value !== doc) return false
+
+  // 每次都重新查：只有真的连在文档里的 canvas 才值得画
+  const slot = pagesEl.value?.querySelector('[data-page-slot="' + num + '"]')
+  const canvas = slot?.querySelector('canvas')
+  if (!slot || !canvas || !canvas.isConnected) return false
+
+  if (!fitWidth.value) measureFit()
+  const boxWidth = dims(num).w
   const base = page.getViewport({ scale: 1 })
-  if (!fitWidth.value) {
-    const avail = (scroller.value?.clientWidth || 820) - 26
-    fitWidth.value = Math.max(300, Math.min(900, Math.round(avail)))
+  const viewport = page.getViewport({ scale: boxWidth / base.width })
+
+  // 只记录真实比例（供布局用），尺寸变化不再作为"是否渲染"的依据
+  const prevDims = pageDims.value[num]
+  if (!prevDims || Math.abs(prevDims.w - viewport.width) > 0.5 || Math.abs(prevDims.h - viewport.height) > 0.5) {
+    pageDims.value = { ...pageDims.value, [num]: { w: viewport.width, h: viewport.height } }
   }
-  const scale = (fitWidth.value / base.width) * zoom.value
-  const viewport = page.getViewport({ scale })
-  pageDims.value = { ...pageDims.value, [n]: { w: viewport.width, h: viewport.height } }
-  const canvas = host.querySelector('canvas')
-  if (!canvas) return
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  canvas.width = Math.floor(viewport.width * dpr)
-  canvas.height = Math.floor(viewport.height * dpr)
-  const ctx = canvas.getContext('2d', { alpha: false })
-  const prev = renderTasks.get(n)
-  if (prev) { try { prev.cancel() } catch { /* ignore */ } }
-  host.classList.add('is-rendering')
-  const task = page.render({
-    canvasContext: ctx,
-    viewport,
-    transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
-  })
-  renderTasks.set(n, task)
+
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2)
+  const bitmapW = Math.max(1, Math.round(viewport.width * dpr))
+  const bitmapH = Math.max(1, Math.round(viewport.height * dpr))
+  // 直接改 width/height 会清空画布，所以只在尺寸真的变了时设置，随后立刻重画
+  if (canvas.width !== bitmapW) canvas.width = bitmapW
+  if (canvas.height !== bitmapH) canvas.height = bitmapH
+
+  const seq = (paintSeq.get(num) || 0) + 1
+  paintSeq.set(num, seq)
+
+  let task = null
   try {
+    // 先发起 render，再取消上一轮：顺序反过来会出现"画布已清空、却没有任务接手"的空白窗口
+    task = page.render({
+      canvas,
+      viewport,
+      intent: 'display',
+      transform: dpr === 1 ? null : [dpr, 0, 0, dpr, 0, 0]
+    })
+    const stale = renderTasks.get(num)
+    renderTasks.set(num, task)
+    if (stale && stale !== task) { try { stale.cancel() } catch { /* ignore */ } }
+    slot.classList.add('is-rendering')
     await task.promise
-    host.classList.remove('is-rendering')
-    if (!renderedPages.value.includes(n)) {
-      renderedPages.value = [...renderedPages.value, n].sort((a, b) => a - b)
+    if (paintSeq.get(num) !== seq) return false
+    if (!paintedPages.value.includes(num)) {
+      paintedPages.value = [...paintedPages.value, num].sort((a, b) => a - b)
     }
+    return true
   } catch (err) {
-    host.classList.remove('is-rendering')
-    if (err?.name !== 'RenderingCancelledException') {
-      error.value = '第 ' + n + ' 页渲染失败：' + (err?.message || '未知错误')
+    // 只有"当前这一轮"的失败才提示；被新请求取消的旧任务直接忽略
+    if (paintSeq.get(num) === seq && err?.name !== 'RenderingCancelledException') {
+      error.value = '第 ' + num + ' 页渲染失败：' + (err?.message || '未知错误')
     }
+    return false
+  } finally {
+    if (task && renderTasks.get(num) === task) renderTasks.delete(num)
+    if (paintSeq.get(num) === seq) slot.classList.remove('is-rendering')
   }
 }
 
-async function loadTextLines() {
-  if (!pdfDoc.value) return
+/** 按当前 DOM 把所有证据页重画一遍（不是"没画过才画"） */
+function paintAll() {
+  if (!pdfDoc.value) return Promise.resolve([])
+  const list = evidencePages.value.slice()
+  if (!list.length) return Promise.resolve([])
+  return Promise.all(list.map((p) => renderPage(p)))
+}
+
+/** 合并同一轮刷新里的多次触发 */
+function paintSoon() {
+  if (paintQueued || !pdfDoc.value) return
+  paintQueued = true
+  nextTick(() => {
+    paintQueued = false
+    if (pdfDoc.value) void paintAll()
+  })
+}
+
+async function loadTextLines(token) {
+  const doc = pdfDoc.value
+  if (!doc) return
   textLoading.value = true
+  const rows = []
   try {
-    const rows = []
-    for (let p = 1; p <= pdfDoc.value.numPages; p += 1) {
+    for (let p = 1; p <= doc.numPages; p += 1) {
+      if (token !== loadToken) return
       const page = await loadPage(p)
+      if (!page) continue
       const viewport = page.getViewport({ scale: 1 })
       const tc = await page.getTextContent()
       const items = []
@@ -290,27 +410,45 @@ async function loadTextLines() {
       }
       rows.push(...pageRows)
     }
+    if (token !== loadToken) return
     lineRows.value = rows
-    emit('ready', { pages: pdfDoc.value.numPages, lines: rows })
+    emit('ready', { pages: doc.numPages, lines: rows })
   } catch (err) {
-    error.value = '正文行号读取失败：' + (err?.message || '未知错误')
+    if (token === loadToken) error.value = '正文行号读取失败：' + (err?.message || '未知错误')
   } finally {
-    textLoading.value = false
+    if (token === loadToken) textLoading.value = false
   }
 }
 
+function teardownDoc() {
+  renderTasks.forEach((t) => { try { t.cancel() } catch { /* ignore */ } })
+  renderTasks.clear()
+  paintQueue.clear()
+  paintSeq.clear()
+  pendingPages.clear()
+  paintedPages.value = []
+  const doc = pdfDoc.value
+  pdfDoc.value = null
+  pageCache.value = new Map()
+  if (doc) { try { doc.destroy() } catch { /* ignore */ } }
+}
+
 async function load() {
-  if (!props.src) return
+  const token = ++loadToken
+  teardownDoc()
+  if (!props.src) {
+    loading.value = false
+    error.value = ''
+    pageCount.value = 0
+    return
+  }
   loading.value = true
   error.value = ''
-  renderedPages.value = []
-  pageCache.value = new Map()
   pageDims.value = {}
   lineRows.value = []
   try {
     await ensureWorker()
-    if (pdfDoc.value) { try { await pdfDoc.value.destroy() } catch { /* ignore */ } }
-    pdfDoc.value = null
+    if (token !== loadToken) return
     const doc = await pdfjsLib.getDocument({
       url: props.src,
       cMapUrl: resolveUrl('pdfjs/cmaps/'),
@@ -319,21 +457,26 @@ async function load() {
       wasmUrl: resolveUrl('pdfjs/wasm/'),
       isEvalSupported: false
     }).promise
+    if (token !== loadToken) { try { doc.destroy() } catch { /* ignore */ } ; return }
     pdfDoc.value = doc
     pageCount.value = doc.numPages
-    fitWidth.value = 0
+    // 先让模板切到滚动容器（v-if 状态），canvas 存在之后才可能真正绘制
     loading.value = false
     await nextTick()
-    await Promise.all(evidencePages.value.map(renderPage))
+    attachFitObserver()
+    measureFit()
+    await nextTick()
+    await paintAll()
     await nextTick()
     scrollToActive(false)
-    void loadTextLines()
+    void loadTextLines(token)
   } catch (err) {
+    if (token !== loadToken) return
     error.value = err?.name === 'PasswordException'
       ? 'PDF 已加密，暂不支持查看。'
       : '无法打开 PDF：' + (err?.message || '未知错误')
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 
@@ -341,43 +484,108 @@ function setZoom(next) {
   const v = Math.min(2.4, Math.max(0.6, Math.round(next * 100) / 100))
   if (v === zoom.value) return
   zoom.value = v
-  nextTick(() => Promise.all(evidencePages.value.map(renderPage)))
+  // 等模板把 page-surface / canvas 的 CSS 尺寸换成新值，再按新尺寸重画
+  nextTick(() => { if (pdfDoc.value) void paintAll() })
 }
 
 function jumpTo(n) {
   const page = Math.min(pageCount.value || 1, Math.max(1, Number(n) || 1))
-  const slot = pagesEl.value?.querySelector(`[data-page-slot="${page}"]`)
+  const slot = pagesEl.value?.querySelector('[data-page-slot="' + page + '"]')
   if (!slot) return
   const host = scroller.value
+  if (!host) return
   const top = slot.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop - 10
   host.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
   currentPage.value = page
   emit('page-change', page)
 }
 
-watch(() => props.src, () => load())
+/**
+ * 观察"当前"滚动容器的宽度。loading 期间 v-if 会把 .scroll 整个换掉，
+ * 旧的观察目标随即脱离文档，所以这里每次都重新绑定，不能因为已有观察器就跳过。
+ */
+function attachFitObserver() {
+  fitObserver?.disconnect()
+  fitObserver = null
+  if (!scroller.value) return
+  if (typeof ResizeObserver === 'undefined') return
+  fitObserver = new ResizeObserver(onViewportResize)
+  fitObserver.observe(scroller.value)
+}
 
+function onViewportResize() {
+  if (resizeRaf) return
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16)
+  resizeRaf = raf(() => {
+    resizeRaf = 0
+    if (!pdfDoc.value) return
+    if (!measureFit()) return
+    nextTick(() => { if (pdfDoc.value) void paintAll() })
+  })
+}
+
+watch(() => props.src, () => { void load() })
+
+/**
+ * 证据项 / 证据页变化：v-for 会先销毁旧的 page-slot 再建新的，
+ * 因此等 DOM 更新完再按"当前 DOM"逐页重画。绝不能用 pageDims 缓存短路。
+ */
 watch(
-  () => [props.page, props.activeRect, props.lineRefs],
+  () => [
+    Number(props.page) || 0,
+    Number(props.activeRect) || 0,
+    (props.rects || []).map((r) => Number(r?.page) || 1).join(','),
+    (props.lineRefs || []).map((r) => (Number(r?.page) || 0) + ':' + (Number(r?.line) || 0)).join(',')
+  ],
   async () => {
     if (!pdfDoc.value) return
-    await nextTick()
-    await Promise.all(evidencePages.value.map((p) => (pageDims.value[p] ? null : renderPage(p))))
+    paintSoon()
     await nextTick()
     scrollToActive(true)
-  },
-  { deep: true }
+  }
 )
 
-onBeforeUnmount(() => {
-  renderTasks.forEach((t) => { try { t.cancel() } catch { /* ignore */ } })
-  renderTasks.clear()
-  if (pdfDoc.value) { try { pdfDoc.value.destroy() } catch { /* ignore */ } }
+// 证据页集合本身变了（正文行号晚到、命中新页）也要补画
+watch(() => evidencePages.value.join(','), () => { paintSoon() })
+
+onMounted(() => {
+  attachFitObserver()
+  window.addEventListener('resize', onViewportResize)
+  if (props.src) void load()
 })
 
-defineExpose({ load, jumpTo })
+// 堆叠布局切换（height 变化）会同时改变可用宽度
+watch(() => props.height, () => {
+  if (!pdfDoc.value) return
+  nextTick(() => {
+    attachFitObserver()
+    if (measureFit()) void paintAll()
+  })
+})
 
-if (props.src) load()
+// 路由/页签切回来（keep-alive 恢复）时补一次，防止 DOM 被复用但像素丢失
+onActivated(() => {
+  if (!pdfDoc.value) return
+  nextTick(() => {
+    measureFit()
+    void paintAll()
+  })
+})
+
+onBeforeUnmount(() => {
+  loadToken += 1
+  paintQueued = false
+  if (resizeRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(resizeRaf)
+    resizeRaf = 0
+  }
+  fitObserver?.disconnect()
+  fitObserver = null
+  window.removeEventListener('resize', onViewportResize)
+  teardownDoc()
+})
+
+defineExpose({ load, jumpTo, repaint: paintAll })
 </script>
 
 <template>

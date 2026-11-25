@@ -257,18 +257,60 @@ function openSettings() {
       <button class="btn demo" :disabled="demoStarting || starting" @click="startDemo('original')">
         <span v-if="demoStarting" class="spin" />
         <AppIcon v-else name="sparkles" :size="14" />
-        使用内置样例
+        核验原论文全篇
       </button>
       <button class="btn demo" :disabled="demoStarting || starting" @click="startDemo('source-mismatch')"
         title="使用真实论文与专门修改过的 Excel 副本">
         演示源表差异
       </button>
     </div>
+
+    <section class="comparison-demos" aria-labelledby="paired-demo-title">
+      <h3 id="paired-demo-title">图 2B 对照演示</h3>
+      <p>两组都以同一真实子图为基础。核验范围为图 2B 的 T60 目标柱。</p>
+      <div class="comparison-grid">
+        <article>
+          <button class="btn" :disabled="demoStarting || starting" @click="startDemo('complete')">
+            <AppIcon name="check" :size="14" />
+            运行完整通过样例
+          </button>
+          <span>图表和源表数据齐全。</span>
+          <a href="/api/demo/complete/xlsx" download>下载完整 XLSX</a>
+        </article>
+        <article>
+          <button class="btn" :disabled="demoStarting || starting" @click="startDemo('incomplete')">
+            <AppIcon name="question" :size="14" />
+            运行残缺 AI 复核样例
+          </button>
+          <span>图表局部和源表数据缺失，可请 AI 判断。</span>
+          <div class="demo-downloads">
+            <a href="/api/demo/incomplete/xlsx" download>下载残缺 XLSX</a>
+            <a href="/api/demo/incomplete/pdf" download>下载配套 PDF</a>
+          </div>
+        </article>
+      </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
 .launcher { display: flex; flex-direction: column; gap: 10px; }
+.comparison-demos { border-top: 1px solid var(--border); padding-top: 12px; }
+.comparison-demos h3 { font-size: 14px; color: var(--text); }
+.comparison-demos p, .comparison-grid article > span {
+  font-size: 12px; color: var(--muted); line-height: 1.55;
+}
+.comparison-demos p { margin: 2px 0 8px; }
+.comparison-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.comparison-grid article {
+  display: grid; gap: 6px; justify-items: start; min-width: 0;
+  padding: 8px; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface-2);
+}
+.comparison-grid .btn { width: 100%; justify-content: flex-start; white-space: normal; text-align: left; }
+.comparison-grid a { color: var(--primary); font-size: 12px; }
+.demo-downloads { display: flex; flex-wrap: wrap; gap: 5px 10px; }
+@media (max-width: 520px) { .comparison-grid { grid-template-columns: 1fr; } }
 .dropzone {
   display: flex; align-items: center; gap: 12px;
   padding: 18px 16px;

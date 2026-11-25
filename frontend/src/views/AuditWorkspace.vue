@@ -134,6 +134,11 @@ const statusTip = computed(() => {
 })
 
 const modeLabel = computed(() => (audit.audit.value?.mode === 'manual' ? '人工优先' : 'AI 自动兜底'))
+const demoScope = computed(() => {
+  const scope = audit.audit.value?.demo_scope
+  return scope ? `演示范围：图 ${scope.figure}B 的 T60 目标柱（第 ${scope.page} 页）` : ''
+})
+
 
 function selectFinding(id) {
   if (!id) return
@@ -340,6 +345,10 @@ onBeforeUnmount(() => {
             <span class="mono">#{{ audit.currentId.value }}</span>
             <span class="sep-dot">·</span>
             {{ modeLabel }}
+            <template v-if="demoScope">
+              <span class="sep-dot">·</span>
+              <span>{{ demoScope }}</span>
+            </template>
             <template v-if="audit.sourceName.value">
               <span class="sep-dot">·</span>
               源表 {{ audit.sourceName.value }}

@@ -31,14 +31,14 @@ BUILTIN = [
         "roi": [0.2794, 0.2753, 0.4248, 0.4444],
         "axis_tick_values": [100, 50, 0],
         "bar_index": 1,
-        "group": "cmk-1(syb1633)",
-        "group_label": "cmk-1(gf) (T60)",
+        "group": "cmk-1(ok287)",
+        "group_label": "cmk-1(lf) (T60)",
         "caption_sub": "B",
         "sheet": "Figure 2a",
         "column": "P",
         "rows": [4, 109],
         "unit": "%",
-        "note": "Figure 2a T60 cmk-1(gf) 组（n=106），源值取 P4:P109 均值",
+        "note": "Figure 2a T60 cmk-1(lf) 组（n=106），源值取 P4:P109 均值",
     }
 ]
 

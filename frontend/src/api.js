@@ -97,7 +97,7 @@ export const api = {
     uploadWithProgress('/api/audits', { pdf, source, providerId, mode }, onProgress),
 
   startDemo: (demoCase) => request(
-    demoCase === 'source-mismatch' ? '/api/demo?case=source-mismatch' : '/api/demo',
+    demoCase && demoCase !== 'original' ? '/api/demo?case=' + encodeURIComponent(demoCase) : '/api/demo',
     { method: 'POST' }
   ),
 

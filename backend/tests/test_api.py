@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 BASE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BASE))
@@ -19,7 +20,7 @@ os.environ["CHARTAUDIT_DATA_DIR"] = str(TMP / "data")
 os.environ["CHARTAUDIT_ADMIN_TOKEN"] = "test-admin-token"
 os.environ.pop("CHARTAUDIT_AI_KEY", None)
 
-from backend import samplegen  # noqa: E402
+from backend import pipeline, samplegen  # noqa: E402
 from backend.app import create_app  # noqa: E402
 
 
@@ -58,6 +59,13 @@ class ChartAuditTest(unittest.TestCase):
                                 content_type="multipart/form-data")
         self.assertEqual(resp.status_code, 202, resp.get_data(as_text=True))
         return wait_done(self.client, resp.get_json()["id"])
+
+    def start_demo(self, case):
+        resp = self.client.post("/api/demo?case=%s" % case)
+        self.assertEqual(resp.status_code, 202, resp.get_data(as_text=True))
+        queued = resp.get_json()
+        self.assertEqual(queued["status"], "queued")
+        return wait_done(self.client, queued["id"], timeout=240)
 
     # ------------------------------------------------------------------ api
     def test_health(self):
@@ -273,6 +281,9 @@ class ChartAuditTest(unittest.TestCase):
         audit = wait_done(self.client, resp.get_json()["id"], timeout=180)
         self.assertIn(audit["status"], ("completed", "awaiting_review"),
                       audit.get("error"))
+        # Uploads are never narrowed to the demo scope; only the demo route is.
+        self.assertIsNone(audit["demo"])
+        self.assertIsNone(audit["demo_scope"])
 
         values = [f for f in audit["findings"] if f["kind"] == "value"]
         self.assertTrue(values, [f["title"] for f in audit["findings"]])
@@ -354,6 +365,200 @@ class ChartAuditTest(unittest.TestCase):
         refreshed = self.client.get("/api/audits/%s" % audit["id"]).get_json()
         self.assertTrue(any(e["actor"] == "ai" and e["finding_id"] == target["id"]
                             for e in refreshed["events"]))
+
+    # ------------------------------------------------------------- demo cases
+    def test_demo_complete_scope_passes(self):
+        audit = self.start_demo("complete")
+        self.assertEqual(audit["status"], "completed", audit.get("error"))
+        self.assertEqual(audit["demo"], "complete")
+        self.assertEqual(audit["demo_scope"], {"page": 6, "figure": "2"})
+        self.assertEqual(len(audit["findings"]), 1,
+                         [f["title"] for f in audit["findings"]])
+        finding = audit["findings"][0]
+        self.assertEqual(finding["kind"], "value")
+        self.assertEqual(finding["status"], "pass", finding["summary"])
+        details = finding["details"]
+        self.assertEqual(details["source_range"], "P4:P109")
+        self.assertEqual(details["source_n"], 106)
+        self.assertAlmostEqual(details["source_value"], 80.2895, places=3)
+        for ref in finding["pdf"]:
+            self.assertEqual(ref["page"], 6)
+        self.assertEqual(finding["source"][0]["sheet"], "Figure 2a")
+        self.assertEqual(finding["source"][0]["range"], "P4:P109")
+        # the route and the pipeline must not both enqueue the same scope event
+        scope_events = [e for e in audit["events"] if e["title"] == "演示范围已收窄"]
+        self.assertEqual(len(scope_events), 1, [e["title"] for e in audit["events"]])
+
+    def test_demo_incomplete_gap_stays_review(self):
+        audit = self.start_demo("incomplete")
+        self.assertEqual(audit["status"], "awaiting_review", audit.get("error"))
+        self.assertEqual(audit["demo"], "incomplete")
+        self.assertEqual(audit["demo_scope"], {"page": 6, "figure": "2"})
+        gaps = [f for f in audit["findings"]
+                if (f.get("details") or {}).get("demo_gap") == "incomplete"]
+        self.assertEqual(len(gaps), 1, [f["title"] for f in audit["findings"]])
+        gap = gaps[0]
+        self.assertEqual(gap["status"], "review")
+        self.assertEqual(gap["kind"], "missing_data")
+        details = gap["details"]
+        self.assertFalse(details["values_read"])
+        self.assertEqual(details["blank_cells"], 23)
+        self.assertEqual(details["blank_runs"][0]["range"], "P30:P52")
+        self.assertEqual(details["source_rows"], [4, 109])
+        self.assertEqual(gap["pdf"][0]["page"], 6)
+        self.assertEqual(gap["source"][0]["sheet"], "Figure 2a")
+        self.assertEqual(gap["source"][0]["range"], "P30:P52")
+        # the missing bar must not produce a numeric reading anywhere
+        self.assertNotIn("source_value", details)
+        self.assertNotIn("pixel_value", details)
+        self.assertNotRegex(gap["summary"], r"\d+\.\d+")
+        self.assertFalse(any(f["status"] in ("pass", "fail") for f in audit["findings"]))
+        self.assertEqual({f["status"] for f in audit["findings"]}, {"review"})
+
+        sheets = self.client.get("/api/audits/%s/source" % audit["id"]).get_json()["sheets"]
+        self.assertEqual([s["name"] for s in sheets],
+                         ["Figure 2a", "Figure 2b", "Figure 2c"])
+        sheet = sheets[0]
+        blank_rows = []
+        for row in range(4, 110):
+            values = sheet["rows"][row - 1]
+            value = values[15] if len(values) > 15 else None
+            if value is None or (isinstance(value, str) and not value.strip()):
+                blank_rows.append(row)
+        self.assertEqual(blank_rows, list(range(30, 53)))
+
+    def test_demo_gap_ai_is_clickable_without_inventing_value(self):
+        audit = self.start_demo("incomplete")
+        gap = [f for f in audit["findings"]
+               if (f.get("details") or {}).get("demo_gap") == "incomplete"][0]
+        original_options = [o["id"] for o in gap["options"]]
+        original_summary = gap["summary"]
+        original_details = json.dumps(gap["details"], sort_keys=True, ensure_ascii=False)
+
+        # Without a key the click is still handled, recorded, and leaves review.
+        with mock.patch.dict(os.environ, {"CHARTAUDIT_AI_KEY": ""}):
+            resp = self.client.post(
+                "/api/audits/%s/resolve" % audit["id"],
+                json={"finding_id": gap["id"], "action": "ai"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        self.assertFalse(resp.get_json()["ai"]["ok"])
+        refreshed = self.client.get("/api/audits/%s" % audit["id"]).get_json()
+        gap2 = [f for f in refreshed["findings"] if f["id"] == gap["id"]][0]
+        self.assertEqual(gap2["status"], "review")
+        self.assertNotIn("resolution", gap2)
+        self.assertTrue(any(e["actor"] == "ai" and e["finding_id"] == gap["id"]
+                            for e in refreshed["events"]))
+
+        # A model that tries to invent the missing number must be refused.
+        def fake_guess(*args, **kwargs):
+            return {"ok": True,
+                    "content": json.dumps({"choice": "80.29",
+                                           "reason": "缺口附近柱高约 80",
+                                           "evidence": "缺口处"},
+                                          ensure_ascii=False),
+                    "error": None, "model": "fake-model"}
+
+        with mock.patch.dict(os.environ, {"CHARTAUDIT_AI_KEY": "test-key"}), \
+                mock.patch.object(pipeline.pdfdoc, "load_document",
+                                  side_effect=RuntimeError("skip OCR")), \
+                mock.patch.object(pipeline.ai, "chat", side_effect=fake_guess):
+            resp = self.client.post(
+                "/api/audits/%s/resolve" % audit["id"],
+                json={"finding_id": gap["id"], "action": "ai"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertFalse(body["ai"]["ok"])
+        self.assertIn("缺失", body["ai"]["error"])
+        refreshed = self.client.get("/api/audits/%s" % audit["id"]).get_json()
+        gap3 = [f for f in refreshed["findings"] if f["id"] == gap["id"]][0]
+        self.assertEqual(gap3["status"], "review")
+        self.assertNotIn("resolution", gap3)
+        self.assertNotIn("ai_suggestion", gap3)
+        self.assertEqual([o["id"] for o in gap3["options"]], original_options)
+        self.assertEqual(gap3["summary"], original_summary)
+        self.assertEqual(json.dumps(gap3["details"], sort_keys=True, ensure_ascii=False),
+                         original_details)
+        self.assertNotIn("80.29", json.dumps(gap3, ensure_ascii=False))
+        self.assertTrue(any(e["title"] == "AI 建议包含推测值，已拒绝"
+                            for e in refreshed["events"]))
+
+        # A proposal that only picks an offered option is adopted as a suggestion,
+        # but it still does not confirm the item or change its evidence.
+        def fake_pick(*args, **kwargs):
+            return {"ok": True,
+                    "content": json.dumps({"choice": "confirm_gap",
+                                           "reason": "图中确有缺口，源表对应行为空",
+                                           "evidence": "第 6 页子图 B"},
+                                          ensure_ascii=False),
+                    "error": None, "model": "fake-model"}
+
+        with mock.patch.dict(os.environ, {"CHARTAUDIT_AI_KEY": "test-key"}), \
+                mock.patch.object(pipeline.pdfdoc, "load_document",
+                                  side_effect=RuntimeError("skip OCR")), \
+                mock.patch.object(pipeline.ai, "chat", side_effect=fake_pick):
+            resp = self.client.post(
+                "/api/audits/%s/resolve" % audit["id"],
+                json={"finding_id": gap["id"], "action": "ai"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        self.assertTrue(resp.get_json()["ai"]["ok"])
+        refreshed = self.client.get("/api/audits/%s" % audit["id"]).get_json()
+        gap4 = [f for f in refreshed["findings"] if f["id"] == gap["id"]][0]
+        self.assertEqual(gap4["status"], "review")
+        self.assertNotIn("resolution", gap4)
+        self.assertEqual(gap4["ai_suggestion"]["choice"], "confirm_gap")
+        self.assertFalse(gap4["ai_suggestion"]["adopted"])
+        self.assertEqual(gap4["summary"], original_summary)
+        self.assertEqual(refreshed["status"], "awaiting_review")
+
+    def test_demo_downloads(self):
+        expected = {
+            ("complete", "xlsx"): (b"PK\x03\x04",
+                                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("incomplete", "xlsx"): (b"PK\x03\x04",
+                                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("incomplete", "pdf"): (b"%PDF-", "application/pdf"),
+        }
+        for (case, kind), (magic, mimetype) in expected.items():
+            resp = self.client.get("/api/demo/%s/%s" % (case, kind))
+            self.assertEqual(resp.status_code, 200, (case, kind))
+            self.assertTrue(resp.data.startswith(magic), (case, kind))
+            self.assertEqual(resp.mimetype, mimetype, (case, kind))
+            disposition = resp.headers.get("Content-Disposition", "")
+            self.assertIn("attachment", disposition)
+            self.assertIn("filename", disposition)
+
+        # The workbook download must not depend on the original paper existing.
+        with mock.patch.dict(os.environ,
+                             {"CHARTAUDIT_DEMO_PDF": str(TMP / "missing-paper.pdf")}):
+            resp = self.client.get("/api/demo/complete/xlsx")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.data.startswith(b"PK\x03\x04"))
+
+        for path in ("/api/demo/complete/pdf", "/api/demo/unknown/xlsx",
+                     "/api/demo/complete/exe"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+
+    def test_demo_legacy_cases_remain_compatible(self):
+        original = self.start_demo("original")
+        self.assertEqual(original["demo"], "original")
+        self.assertIsNone(original["demo_scope"])
+        self.assertGreater(len(original["findings"]), 1)
+        value = [f for f in original["findings"] if f["kind"] == "value"][0]
+        self.assertEqual(value["status"], "pass", value["summary"])
+        self.assertEqual(value["details"]["source_range"], "P4:P109")
+        self.assertEqual(value["details"]["source_n"], 106)
+        self.assertEqual(value["pdf"][0]["page"], 6)
+        self.assertTrue(any(f["kind"] == "composite" for f in original["findings"]))
+
+        mismatch = self.start_demo("source-mismatch")
+        self.assertEqual(mismatch["demo"], "source-mismatch")
+        self.assertIsNone(mismatch["demo_scope"])
+        mvalue = [f for f in mismatch["findings"] if f["kind"] == "value"][0]
+        self.assertEqual(mvalue["status"], "fail", mvalue["summary"])
+        self.assertEqual(mvalue["details"]["source_range"], "P4:P109")
+        self.assertEqual(mvalue["pdf"][0]["page"], 6)
+
+        self.assertEqual(self.client.post("/api/demo?case=nope").status_code, 400)
 
     def test_demo_endpoint_is_safe(self):
         resp = self.client.post("/api/demo")

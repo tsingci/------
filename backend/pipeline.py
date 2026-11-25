@@ -14,7 +14,8 @@ import traceback
 
 import pymupdf
 
-from . import (ai, checks, config, db, pdfdoc, profiles, providers, sources)
+from . import (ai, checks, config, db, demo_scope, pdfdoc, profiles, providers,
+               sources)
 
 _queue: "queue.Queue[str]" = queue.Queue()
 _worker = None
@@ -72,6 +73,19 @@ def process(audit_id):
         db.add_event(audit_id, "program", "done", "解析 PDF",
                      "共 %d 页，找到 %d 张图" % (document.page_count, len(document.figures)))
 
+        # Demo scopes narrow the parsed document to Figure 2B on page 6. Every
+        # other entry point keeps the full document, so uploads stay unchanged.
+        options = audit.get("options") or {}
+        demo_case = options.get("demo")
+        scoped = demo_case in demo_scope.SCOPED_CASES
+        if scoped:
+            before = len(document.figures)
+            document = demo_scope.scope_document(document)
+            event = demo_scope.scope_event(demo_case)
+            db.add_event(audit_id, event["actor"], event["state"], event["title"],
+                         "%s（范围：%d→%d 张图）" % (event["detail"], before,
+                                                    len(document.figures)))
+
         tables = []
         source_name = audit.get("source_name")
         if source_name and source_path.exists():
@@ -122,9 +136,18 @@ def process(audit_id):
             db.add_event(audit_id, "program", "review", "未启用 AI 兜底",
                          "没有可用的供应商配置，歧义项保留待人工复核")
 
+        if demo_case == demo_scope.INCOMPLETE:
+            findings = demo_scope.enrich_incomplete(findings, tables)
+            event = demo_scope.incomplete_event(findings)
+            db.add_event(audit_id, event["actor"], event["state"], event["title"],
+                         event["detail"])
+
         db.save_findings(audit_id, findings)
         awaiting = any(f.get("status") == "review" for f in findings)
         status = "awaiting_review" if awaiting else "completed"
+        if demo_case == demo_scope.INCOMPLETE:
+            # A demo whose evidence is physically missing never self-completes.
+            status = "awaiting_review"
         if awaiting:
             db.add_event(audit_id, "program", "review", "等待人工复核",
                          "%d 项待复核" % sum(1 for f in findings if f.get("status") == "review"))
@@ -152,7 +175,7 @@ _AI_KINDS = {"read_quality", "text_chart", "missing_series", "structure", "compo
 
 _SYSTEM = (
     "你是 ChartAudit 的图表复核助手。只根据提供的原图和文字回答，"
-    "不要猜测看不到的内容。用 JSON 回复，字段为 "
+    "不要猜测看不到的内容；缺失的数据不得估算、补全或推断。用 JSON 回复，字段为 "
     '{"choice": "<候选 id 或空字符串>", "reason": "<不超过 120 字的依据>", '
     '"evidence": "<你在图上看到的位置或标签>"}。'
 )
@@ -185,7 +208,11 @@ def _ai_review(audit_id, findings, meta, provider, document):
         result = suggest_with_ai(audit_id, finding, provider, api_key,
                                  document, figure)
         if result.get("ok"):
-            _adopt_suggestion(finding, result, provider)
+            outcome = _adopt_suggestion(finding, result, provider)
+            if outcome.get("rejected"):
+                db.add_event(audit_id, "ai", "review", "AI 建议包含推测值，已拒绝",
+                             "缺失数据只能核对候选，不能用推测值补齐",
+                             finding.get("id"))
     return findings
 
 
@@ -204,9 +231,35 @@ def _figure_of(finding):
     return None
 
 
+def is_missing_data(finding):
+    """True for findings whose value is absent from the evidence itself."""
+    details = finding.get("details") or {}
+    return finding.get("kind") == "missing_data" or details.get("demo_gap") == "incomplete"
+
+
+def safe_ai_choice(finding, choice):
+    """Constrain a model proposal to existing candidates for missing data.
+
+    A missing-data item has no measured value.  Accepting a freely invented
+    choice would turn a guess into a clickable candidate, so only the options
+    already offered by the program are allowed there.  Other kinds may still
+    propose a new label.
+    """
+    text = str(choice or "").strip()
+    if not text:
+        return ""
+    if not is_missing_data(finding):
+        return text
+    known = {str(o.get("id")) for o in finding.get("options") or [] if o.get("id")}
+    return text if text in known else None
+
+
 def _adopt_suggestion(finding, result, provider):
     proposal = result.get("parsed") or {}
-    choice = str(proposal.get("choice") or "").strip()
+    raw_choice = str(proposal.get("choice") or "").strip()
+    choice = safe_ai_choice(finding, raw_choice)
+    if raw_choice and choice is None:
+        return {"ok": False, "rejected": True}
     reason = str(proposal.get("reason") or "").strip()
     evidence = str(proposal.get("evidence") or "").strip()
     options = finding.setdefault("options", [])
@@ -224,6 +277,7 @@ def _adopt_suggestion(finding, result, provider):
     if not options:
         options.append({"id": "accept", "label": "采纳 AI 建议"})
         options.append({"id": "reject", "label": "不采纳"})
+    return {"ok": True, "rejected": False}
 
 
 def suggest_with_ai(audit_id, finding, provider, api_key, document, figure):
@@ -276,8 +330,17 @@ def suggest_with_ai(audit_id, finding, provider, api_key, document, figure):
         db.add_event(audit_id, "ai", "review", "AI 返回内容无法解析",
                      (response.get("content") or "")[:200], finding.get("id"))
         return {"ok": False, "error": "AI 返回内容无法解析"}
+    raw_choice = str(parsed.get("choice") or "").strip()
+    choice = safe_ai_choice(finding, raw_choice)
+    if raw_choice and choice is None:
+        # Never let a model guess become a selectable value for missing data.
+        db.add_event(audit_id, "ai", "review", "AI 建议包含推测值，已拒绝",
+                     "缺失数据只能核对候选，不能用推测值补齐", finding.get("id"))
+        return {"ok": False,
+                "error": "AI 建议了缺失数据的新数值，已拒绝；请人工确认或补齐源表"}
+    parsed["choice"] = choice
     db.add_event(audit_id, "ai", "review", "AI 提出候选",
-                 "%s（依据：%s）" % (parsed.get("choice") or "无候选",
+                 "%s（依据：%s）" % (choice or "无候选",
                                    parsed.get("reason") or "未提供"),
                  finding.get("id"))
     return {"ok": True, "parsed": parsed}
@@ -295,5 +358,10 @@ def _context_text(finding):
     if options:
         lines.append("候选：%s" % "；".join(
             "%s=%s" % (o.get("id"), o.get("label")) for o in options))
-    lines.append("请从候选里选一个，或给出更合适的判断，并说明图中的依据。")
+    if is_missing_data(finding):
+        lines.append("这是缺失数据项：不得估算、补全或推断任何数值；"
+                     "只能从上面的候选里选择一个，或回答无法判断。")
+        lines.append("请只返回候选 id 或空字符串，不要给出任何数值或补值。")
+    else:
+        lines.append("请从候选里选一个，或给出更合适的判断，并说明图中的依据。")
     return "\n".join(lines)

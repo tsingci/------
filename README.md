@@ -26,7 +26,13 @@ python -m venv .venv
 
 ## 真实论文演示
 
-首页「使用内置样例」载入正式论文和出版方源表。「演示源表差异」使用同一篇论文和标明用途的 Excel 副本，只为展示点击差异后 PDF 与工作表的高亮。
+首页「核验原论文全篇」载入正式论文和出版方源表。「演示源表差异」使用同一篇论文与测试用 Excel 副本，可查看差异及 PDF 与工作表的高亮。
+
+首页「图 2B 对照演示」提供可重复操作的两个样例。两套都只验收图 2B 的 T60 目标柱。
+
+- **完整通过样例**用原论文和出版方源表。T60 的 `cmk-1(lf)` 组在 Figure 2a!P4:P109 的 106 个观测齐全，页面应显示该项通过。全篇核验入口可以另行检查其他图表和正文。
+- **残缺 AI 复核样例**使用标注为演示副本的 PDF 和缺少观测的 Excel。P30:P52 留空，共缺 23 个观测。打开待复核项，点击「让 AI 判断」可查看 AI 找到的线索和补充材料建议。空白仍记为缺失，系统保留待复核。
+- 两个样例的 XLSX 可在首页分别下载。残缺样例旁提供配套 PDF。
 
 项目本地样例使用 Rudgalvyte 等发表于 eLife 的开放论文，DOI 为 10.7554/eLife.103497。PDF 第 6 页有图 2。作者发布的配套 Excel 中，“Figure 2a”工作表 P 列的 106 个数值均值为 80.2895，与 PlotGround 对应题目的 80.29% 一致。核验时使用原始论文和同版本的补充材料。PlotGround 使用的 bioRxiv v2 原稿也已下载到论文目录。预印本原稿的图 2 在第 25 页，配套数据位于数据集目录中的 613419_file05.xlsx。期刊版和预印本的 PDF 页码各自保存。
 
@@ -35,7 +41,7 @@ python -m venv .venv
 - [作者发布的图 2 源数据](https://pmc-oa-opendata.s3.amazonaws.com/PMC12043318.1/elife-103497-fig2-data1.xlsx)
 - [PlotGround-1k 数据来源](https://huggingface.co/datasets/yhzhang3/PlotGround-1k)
 
-这两份出版文件在本机分别放在 `论文/Rudgalvyte-et-al-eLife-103497.pdf` 和 `论文/elife-103497-fig2-data1.xlsx`。运行数据、模型密钥及第三方下载文件均由 Git 忽略。
+这两份出版文件在本机分别放在 `论文/Rudgalvyte-et-al-eLife-103497.pdf` 和 `论文/elife-103497-fig2-data1.xlsx`。对照演示用的两份 XLSX 和配套 PDF 存放在 `outputs/chartaudit-demo-20261125/`，可用 `CHARTAUDIT_DEMO_DIR` 改用其他目录。运行数据、模型密钥、演示副本和第三方下载文件均由 Git 忽略。
 
 ## 运行范围与验收
 
@@ -45,3 +51,5 @@ python -m venv .venv
 - 当前运行环境为本地。比赛云端联调、RDS／Redis 和 CodeArts 部署记录可在正式部署阶段接入。
 
 后端验收命令为 `python -m pytest backend/tests -q`，需要安装 pytest。前端在 frontend 目录运行 `npm.cmd run build`。真实样例通过和受控差异两个入口可用来检查 PDF 与 XLSX 的定位。
+
+在本地服务运行后，可安装 Playwright 并执行 `python frontend/tests/pdf_preview_smoke.py`。脚本用真实论文在第 4、6 页之间往返切换，并在缩放和改变窗口大小后检查 PDF 正文画布的像素内容。

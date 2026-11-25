@@ -24,7 +24,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_file
 
-from . import config, db, pipeline, profiles, providers, security
+from . import config, db, demo_scope, pipeline, profiles, providers, security
 from .util import to_jsonable, utc_now
 
 AUDIT_STATUSES = {"queued", "running", "awaiting_review", "completed", "failed"}
@@ -93,6 +93,8 @@ def _audit_payload(audit):
         "pdf_name": audit.get("pdf_name"),
         "source_name": audit.get("source_name"),
         "mode": audit.get("mode"),
+        "demo": (audit.get("options") or {}).get("demo"),
+        "demo_scope": (audit.get("options") or {}).get("demo_scope"),
         "created_at": audit.get("created_at"),
         "updated_at": audit.get("updated_at"),
         "findings": [_public_finding(f, resolutions) for f in findings],
@@ -118,6 +120,29 @@ def _demo_files():
     if not paper.is_file():
         return None, None
     return paper, source
+
+
+def _create_scoped_demo(case):
+    """Copy one packaged demo pair into a normal audit, scope recorded in options."""
+    try:
+        assets = demo_scope.case_assets(case)
+    except demo_scope.DemoAssetsError as exc:
+        return _error(str(exc), 503)
+    audit_id = uuid.uuid4().hex
+    workdir = config.audit_dir(audit_id)
+    (workdir / "paper.pdf").write_bytes(assets["pdf"].read_bytes())
+    (workdir / "source.bin").write_bytes(assets["source"].read_bytes())
+    db.create_audit(audit_id, assets["pdf_name"], assets["source_name"], "manual",
+                    None, {"uploaded_at": utc_now(), "demo": case,
+                           "demo_scope": {"page": demo_scope.SCOPE_PAGE,
+                                          "figure": demo_scope.SCOPE_NUMBER}})
+    db.add_event(audit_id, "human", "done", "载入内置演示材料",
+                 "PDF：%s；源表：%s" % (assets["pdf_name"], assets["source_name"]))
+    # The pipeline records the scope event once it knows how many figures were
+    # narrowed, so this path must not queue a duplicate.
+    pipeline.enqueue(audit_id)
+    return jsonify({"id": audit_id, "status": "queued", "case": case,
+                    "scoped": True}), 202
 
 
 def _demo_mismatch_source(data):
@@ -250,11 +275,14 @@ def _register_routes(app):
 
     @app.post("/api/demo")
     def demo():
-        """Queue the bundled open-access paper, if it is present locally."""
+        """Queue a bundled demo. Scoped cases use the packaged showcase assets."""
+        demo_case = request.args.get("case", "original")
+        if demo_case in demo_scope.SCOPED_CASES:
+            return _create_scoped_demo(demo_case)
+
         paper, source = _demo_files()
         if paper is None or not paper.is_file():
             return _error("本机未准备好演示论文，请手动上传 PDF 与源表", 503)
-        demo_case = request.args.get("case", "original")
         if demo_case not in {"original", "source-mismatch"}:
             return _error("未知演示类型")
         source_data = source.read_bytes() if source and source.is_file() else None
@@ -279,6 +307,20 @@ def _register_routes(app):
                          "仅缩放源表 Figure 2a 的 P4:P109，原 PDF 和出版方 Excel 均未修改。")
         pipeline.enqueue(audit_id)
         return jsonify({"id": audit_id, "status": "queued"}), 202
+
+    @app.get("/api/demo/<case>/<kind>")
+    def get_demo_file(case, kind):
+        """Download one packaged demo asset (xlsx, plus the incomplete PDF)."""
+        allowed = {"complete": {"xlsx"}, "incomplete": {"xlsx", "pdf"}}
+        if case not in allowed or kind not in allowed[case]:
+            return _error("演示文件不存在", 404)
+        path = demo_scope.download_path(case, kind)
+        if path is None or not path.is_file():
+            return _error("本机未准备好演示文件", 503)
+        mimetype = ("application/pdf" if kind == "pdf"
+                    else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        return send_file(str(path), mimetype=mimetype, as_attachment=True,
+                         download_name=path.name)
 
     @app.get("/api/audits/<audit_id>")
     def get_audit(audit_id):
@@ -429,18 +471,25 @@ def _resolve_with_ai(audit, finding, choice):
     if not result.get("ok"):
         return {"ok": False, "error": result.get("error")}
     parsed = result.get("parsed") or {}
+    raw_choice = str(parsed.get("choice") or "").strip()
+    ai_choice = pipeline.safe_ai_choice(finding, raw_choice)
+    if raw_choice and ai_choice is None:
+        db.add_event(audit["id"], "ai", "review", "AI 建议包含推测值，已拒绝",
+                     "缺失数据只能核对候选，不能用推测值补齐", finding["id"])
+        return {"ok": False,
+                "error": "AI 建议了缺失数据的新数值，已拒绝；请人工确认或补齐源表"}
     suggestion = {
         "provider_id": provider["id"],
         "model": provider.get("model"),
-        "choice": parsed.get("choice") or None,
+        "choice": ai_choice or None,
         "reason": parsed.get("reason") or "",
         "evidence": parsed.get("evidence") or "",
         "adopted": False,
     }
     options = finding.setdefault("options", [])
-    if suggestion["choice"] and suggestion["choice"] not in {o.get("id") for o in options}:
-        options.append({"id": suggestion["choice"], "label": suggestion["choice"]})
-    suggestion["adopted"] = bool(choice and choice == suggestion["choice"])
+    if ai_choice and ai_choice not in {o.get("id") for o in options}:
+        options.append({"id": ai_choice, "label": ai_choice})
+    suggestion["adopted"] = bool(choice and choice == ai_choice)
     patch = {"options": options, "ai_suggestion": suggestion}
     if choice:
         patch["chosen"] = choice
