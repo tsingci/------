@@ -1,0 +1,22 @@
+{
+  "name": "chartaudit-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "ChartAudit 前端：论文图表、源表与正文的三方核验工作台",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "prebuild": "node sync-pdf-assets.mjs",
+    "predev": "node sync-pdf-assets.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438",
+    "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "vite": "^7.3.8"
+  }
+}
