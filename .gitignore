@@ -1,0 +1,23 @@
+# Local state, model credentials and generated outputs
+.runtime/
+.env
+.env.*
+!.env.example
+*.key
+*.sqlite3
+*.sqlite3-*
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+
+# Third-party data, downloaded publications and local downloads
+/数据集/
+/论文/
+*.download
+
+# Local logs and tools
+*.log
+.DS_Store
+Thumbs.db
