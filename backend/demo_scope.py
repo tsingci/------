@@ -264,7 +264,7 @@ def enrich_incomplete(findings, tables, page_number=GAP_PAGE, rect=GAP_RECT):
         "values_read": False,
     }
     checks = [
-        "图 2 子图 B 的实物缺口（第 6 页）",
+        "图 2 子图 B 的实物缺口（第 6 页，T60 的 cmk-1(lf) / ok287 组）",
         "源表 %s 的空白单元格实际范围" % GAP_SHEET,
         "未读取柱高，未据此判定数值一致或不一致",
     ]

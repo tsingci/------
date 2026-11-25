@@ -368,7 +368,8 @@ def _context_text(finding):
         lines.append("这是缺失数据项：不得估算、补全或推断任何数值；"
                      "只能从上面的候选里选择一个，或回答无法判断。")
         lines.append("请按要求返回 JSON 对象。choice 只填候选 id 或空字符串，"
-                     "reason 和 evidence 简述可见缺口或所需的补充材料。")
+                     "reason 和 evidence 简述可见缺口或所需的补充材料。"
+                     "使用‘目标柱’指代该组，避免猜测或转写模糊的组别标签。")
     else:
         lines.append("请从候选里选一个，或给出更合适的判断，并说明图中的依据。")
     return "\n".join(lines)
