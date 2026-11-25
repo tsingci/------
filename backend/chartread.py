@@ -200,10 +200,11 @@ def _center_inside(rect, region, slack=0.0):
             and region[1] - slack <= cy <= region[3] + slack)
 
 
-def _text_boxes(page, region):
+def _text_boxes(page, region, extra_lines=()):
     boxes = []
-    for line in page.lines:
-        for span in line.spans or []:
+    for line in (*page.lines, *extra_lines):
+        spans = line.spans or [{"text": line.text, "rect": line.rect}]
+        for span in spans:
             rect = span["rect"]
             if not _center_inside(rect, region, slack=1.0):
                 continue
@@ -576,6 +577,27 @@ def _category_labels(boxes, chart_area, skip_rects):
     return sorted(out, key=lambda b: b.rect[0])
 
 
+def _horizontal_axis(boxes, plot, keep_out):
+    left, _, right, bottom = plot
+    candidates, ticks = [], []
+    for box in boxes:
+        x, y = _center(box.rect)
+        if not (left - 12 <= x <= right + 26 and bottom + 2 <= y <= bottom + 58):
+            continue
+        if _is_caption_text(box.text) or any(_overlaps(box.rect, rect) for rect in keep_out):
+            continue
+        name, unit, _ = parse_label_unit(box.text)
+        if unit and name and box.rect[1] >= bottom + 8:
+            candidates.append((name, unit, box))
+        elif (value := _tick_value(box.text)) is not None:
+            ticks.append(Tick(value=value, coord=x, rect=box.rect, text=box.text))
+    if len(candidates) != 1:
+        return None
+    name, unit, title = candidates[0]
+    ticks = sorted((t for t in ticks if t.rect[3] < title.rect[3]), key=lambda t: t.coord)
+    return Axis(kind="x", pos=bottom, name=name, unit=unit, label_rect=title.rect, ticks=ticks)
+
+
 def _fit_axis(axis):
     pts = [(t.coord, t.value) for t in axis.ticks]
     if len(pts) < 2:
@@ -607,7 +629,7 @@ def _fit_axis(axis):
 def read_chart(doc, page, figure):
     """Return a ChartModel for a figure, or None when it is not a bar chart."""
     region = figure.rect
-    boxes = _text_boxes(page, region)
+    boxes = _text_boxes(page, region, figure.ocr_lines)
     if not boxes and not figure.drawings:
         return None
 
@@ -676,7 +698,9 @@ def read_chart(doc, page, figure):
     y_axis.name, y_axis.unit, y_axis.label_rect = name, unit, title_rect
     model.axis_title = name or None
 
-    categories = _category_labels(boxes, chart_area, legend_rects)
+    model.x_axis = _horizontal_axis(boxes, chart_area, legend_rects)
+    non_category = legend_rects + ([model.x_axis.label_rect] if model.x_axis else [])
+    categories = _category_labels(boxes, chart_area, non_category)
     model.categories = [{"label": c.text, "rect": c.rect} for c in categories]
 
     for bar in bars:

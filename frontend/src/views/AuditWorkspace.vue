@@ -8,7 +8,7 @@ import EventTimeline from '../components/EventTimeline.vue'
 import { api } from '../api'
 import { useAudit } from '../composables/useAudit'
 import { toast } from '../store'
-import { auditStatusText, findingStatusMeta, kindText } from '../utils/format'
+import { auditStatusText, findingStatusMeta, kindText, timeText } from '../utils/format'
 
 const props = defineProps({
   auditId: { type: String, required: true },
@@ -26,6 +26,7 @@ const activeSheet = ref('')
 const resolving = ref(false)
 const detailOpen = ref(false)
 const resolveError = ref('')
+const resolveNotice = ref('')
 const choiceDraft = ref('')
 const layout = ref('split')
 const timelineCollapsed = ref(false)
@@ -80,6 +81,7 @@ const evidenceLines = computed(() => {
   if (!f) return []
   const map = new Map()
   f.pdf.forEach((p) => {
+    if (!/(正文|原句|图注|表注)/u.test(p.label || '')) return
     const line = Number(p.line)
     if (!Number.isFinite(line) || line < 1) return
     const page = Number(p.page) || 1
@@ -110,13 +112,7 @@ const summaryLabel = computed(() => ({
 const detailCount = computed(() => (selected.value?.detailsEntries?.length || 0) + (selected.value?.checks?.length || 0))
 const hasMoreDetail = computed(() => detailCount.value > 0)
 
-const selectionResolved = computed(() => {
-  const f = selected.value
-  if (!f) return false
-  const raw = audit.audit.value?.findings?.find((x) => String(x.id) === f.id)
-  if (!raw) return false
-  return !!(raw.resolved || raw.resolution || raw.decision)
-})
+const selectionResolved = computed(() => !!selected.value?.resolution)
 
 const completedCount = computed(() => audit.findings.value.filter((f) => f.status !== 'review').length)
 const progressPct = computed(() => {
@@ -174,21 +170,48 @@ function pickRect(index) {
 
 function onPdfReady() { /* PDF 行号就绪 */ }
 
+function exportReport() {
+  if (!audit.audit.value) return
+  const content = JSON.stringify(audit.audit.value, null, 2)
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'ChartAudit-' + audit.currentId.value + '.json'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 async function resolve(action, choice) {
   const f = selected.value
   if (!f || resolving.value) return
   resolving.value = true
   resolveError.value = ''
+  resolveNotice.value = ''
   try {
-    await api.resolve(audit.currentId.value, {
+    const result = await api.resolve(audit.currentId.value, {
       findingId: f.id,
       action,
       choice: choice || undefined
     })
-    toast(action === 'ai' ? '已请 AI 判断，正在处理' : '已提交人工确认', 'success')
+    // 后端可能返回 { ai: { ok:false, error } }：AI 尝试失败但请求成功，
+    // 这里如实展示，不假装成功。
+    const ai = result && typeof result === 'object' ? result.ai : null
+    if (action === 'ai' && ai && ai.ok === false) {
+      const reason = ai.error || result?.error || 'AI 未能给出可用判断'
+      resolveNotice.value = 'AI 已尝试但未产生可用结论：' + reason + '。已保留原有证据，你可以改为人工确认。'
+      toast('AI 未能给出结论，已保留证据', 'error', 5200)
+    } else if (action === 'ai') {
+      toast('AI 已给出判断，结果已更新', 'success')
+    } else {
+      toast('已记录人工确认', 'success')
+    }
     await audit.refresh()
   } catch (err) {
-    resolveError.value = err?.message || '提交失败，请重试。'
+    if (err?.status === 409) {
+      resolveError.value = '这一项已经处理过，刷新后可查看最新状态。'
+    } else {
+      resolveError.value = err?.message || '提交失败，请重试。'
+    }
   } finally {
     resolving.value = false
   }
@@ -259,10 +282,10 @@ function jumpToReview() {
 
 /** 窄屏时切换为堆叠布局，PDF 用固定高度以免无限拉伸 */
 const stacked = ref(false)
-const onResize = () => {
+let watchWidth = null
+function onResize() {
   stacked.value = window.innerWidth <= 1120
 }
-watch([layout, timelineVisible], async () => { await nextTick() })
 
 watch(
   () => audit.pdfName.value,
@@ -270,10 +293,16 @@ watch(
 )
 
 onMounted(async () => {
+  onResize()
   if (window.matchMedia && window.matchMedia('(max-width: 1300px)').matches) {
     timelineVisible.value = false
   }
   window.addEventListener('resize', onResize)
+  if (window.ResizeObserver) {
+    if (watchWidth) watchWidth.disconnect()
+    watchWidth = new ResizeObserver(onResize)
+    watchWidth.observe(document.documentElement)
+  }
 
   const ok = await audit.start(props.auditId, props.initialStatus)
   void ok
@@ -281,6 +310,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
+  if (watchWidth) { watchWidth.disconnect(); watchWidth = null }
   audit.stop()
 })
 </script>
@@ -332,6 +362,9 @@ onBeforeUnmount(() => {
           <span v-if="audit.loading.value" class="spin" />
           <AppIcon v-else name="refresh" :size="14" />
           刷新
+        </button>
+        <button class="btn btn-sm" :disabled="!audit.findings.value.length" @click="exportReport">
+          导出报告
         </button>
         <button class="btn btn-sm" title="供应商设置" @click="emit('settings')">
           <AppIcon name="settings" :size="14" />
@@ -609,6 +642,17 @@ onBeforeUnmount(() => {
                 让 AI 判断
               </button>
             </div>
+            <p v-if="selectionResolved" class="review-resolved">
+              <AppIcon name="check" :size="13" />
+              已记录 {{ selected.resolution.action === 'ai' ? 'AI 判断' : '人工确认' }}
+              <template v-if="selected.resolution.label">· {{ selected.resolution.label }}</template>
+              <template v-else-if="selected.resolution.choice">· {{ selected.resolution.choice }}</template>
+              <template v-if="selected.resolution.at">· {{ timeText(selected.resolution.at) }}</template>
+            </p>
+            <p v-if="resolveNotice" class="review-notice">
+              <AppIcon name="alert" :size="13" />
+              {{ resolveNotice }}
+            </p>
             <p v-if="resolveError" class="review-error">
               <AppIcon name="alert" :size="13" />
               {{ resolveError }}
@@ -640,6 +684,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .workspace { display: flex; flex-direction: column; gap: 0; min-height: 0; flex: 1; overflow: hidden; }
+.workspace .ws-head, .workspace .meta-strip, .workspace .fatal { flex: none; }
 .ws-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
   padding: 12px 20px 10px;
@@ -909,6 +954,18 @@ onBeforeUnmount(() => {
 .review-hint strong { color: var(--review); }
 .hint-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--review); flex: none; }
 .review-error { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--fail); }
+.review-notice {
+  display: flex; align-items: flex-start; gap: 5px;
+  font-size: 11px; line-height: 1.55; color: var(--nosrc);
+  background: #fff; border: 1px solid var(--nosrc-line);
+  border-radius: 4px; padding: 4px 7px;
+}
+.review-resolved {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  font-size: 11px; color: var(--pass);
+  background: var(--pass-soft); border: 1px solid var(--pass-line);
+  border-radius: 4px; padding: 2px 7px; align-self: flex-start;
+}
 
 .timeline-pane { min-height: 0; display: flex; }
 @media (max-width: 1480px) {
@@ -919,20 +976,42 @@ onBeforeUnmount(() => {
   .ws-body, .ws-body.no-timeline { grid-template-columns: 262px minmax(0, 1fr); }
   .ws-body.focus { grid-template-columns: minmax(0, 1fr); }
   .timeline-pane { display: none; }
+  .ws-body.show-timeline {
+    overflow: auto;
+    grid-template-rows: minmax(540px, 1fr) 300px;
+    align-content: start;
+  }
   .ws-body.show-timeline .timeline-pane {
-    display: flex; grid-column: 1 / -1; height: 260px;
+    display: flex; grid-column: 1 / -1; min-height: 0;
   }
   .task-title h1 { max-width: 34vw; }
 }
 @media (max-width: 1120px) {
-  .evidence-body { overflow: auto; }
+  /* 窄屏：改为单列文档流，整页滚动由工作台本身承载 */
+  .workspace { overflow-y: auto; }
+  .ws-body {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    align-content: start;
+  }
+  .ws-body > section { max-height: none; height: auto; flex: none; }
+  .evidence-pane { height: auto; min-height: 0; }
+  .evidence-body { flex: none; overflow: visible; }
   .evidence-grid { display: flex; flex-direction: column; height: auto; flex: none; }
-  .pane { height: 460px; flex: none; }
   .evidence-grid.focus-mode { display: flex; }
+  .pane { height: auto; flex: none; }
+  .pane > .pdf-viewer, .pane > .sheet-viewer { flex: none; }
+  /* 窄屏卡片列表交给整页滚动，不再嵌套第二层滚动 */
+  .list-pane { height: auto; max-height: none; overflow: visible; }
+  .list-scroll { flex: none; overflow: visible; max-height: none; }
+  .filters { border-bottom: 1px solid var(--border); }
 }
 @media (max-width: 900px) {
-  .ws-body, .ws-body.no-timeline { grid-template-columns: minmax(0, 1fr); overflow: auto; }
-  .list-pane { max-height: 260px; }
+  .ws-body, .ws-body.no-timeline { grid-template-columns: minmax(0, 1fr); }
   .ws-head { flex-wrap: wrap; row-gap: 8px; }
   .head-right { flex-wrap: wrap; }
   .task-title h1 { max-width: 62vw; }

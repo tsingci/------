@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import chartread, panels, profiles, sources
+from . import architecture_rules, chartread, panels, profiles, sources
 from .pdfdoc import rect_normalized
 from .util import (a1_range, fmt_num, label_mentioned, nfkc, normalize_label,
                    normalize_unit, parse_number, to_jsonable, tolerance,
@@ -141,6 +141,12 @@ def run_audit(document, tables, provider=None, mode="manual", mapping=None,
 
     # ---- per-figure checks ------------------------------------------------
     for figure in document.figures:
+        structure = architecture_rules.compare_architecture(document, figure)
+        if structure:
+            title = "图 %s：架构箭头与正文核对" % figure_label(figure)
+            result_id = builder.add(title=title, kind="structure", **structure)
+            note("program", "done", title, structure["summary"], result_id)
+            continue
         page_obj = document.page(figure.page)
         model = None
         is_bar = False
@@ -280,6 +286,8 @@ def _bar_findings(builder, note, document, figure, model, headers, claims):
     # 2. axis unit vs source ----------------------------------------------
     if headers and unit:
         _unit_check(builder, note, document, figure, model, headers, unit, axis_name)
+    if headers and model.x_axis is not None:
+        _x_unit_check(builder, note, document, figure, model.x_axis, headers)
 
     # 3. missing series vs caption / source -------------------------------
     if model.legend or model.bars:
@@ -319,6 +327,9 @@ def _unit_check(builder, note, document, figure, model, headers, unit, axis_name
         numeric_cols, _text = sources.header_columns(header)
         for col in numeric_cols:
             col_label = header.labels[col] if col < len(header.labels) else ""
+            if (model.x_axis and normalize_label(header.names[col]) == normalize_label(model.x_axis.name)
+                    and normalize_label(model.x_axis.name) != normalize_label(axis_name)):
+                continue
             col_unit = header.units[col] if col < len(header.units) else None
             if not col_unit or normalize_unit(col_unit) == normalize_unit(unit):
                 continue
@@ -355,8 +366,8 @@ def _unit_check(builder, note, document, figure, model, headers, unit, axis_name
             mismatched.append((bar, agg, expected))
 
     title = "图 %s：纵轴单位与源表单位不一致" % figure.number
-    pdf_refs = [_pdf_ref(document, figure.page, figure.rect, "图 %s 纵轴" % figure.number,
-                         figure.caption_line)]
+    pdf_refs = [_pdf_ref(document, figure.page, model.y_axis.label_rect or figure.rect,
+                         "图 %s 纵轴单位" % figure.number)]
     for bar in model.bars:
         pdf_refs.append(_pdf_ref(document, figure.page, bar.rect,
                                  "%s 柱（%.2f）" % (bar.category or bar.series or "组",
@@ -384,6 +395,7 @@ def _unit_check(builder, note, document, figure, model, headers, unit, axis_name
              "图上 %s %s，源表 %s %s" % (fmt_num(bar.value), unit, agg["value"], col_unit),
              None)
     elif converted_ok:
+        title = "图 %s：纵轴单位换算一致" % figure.number
         builder.add(
             title=title, kind="unit", status="pass",
             summary="原表单位是「%s」，图上单位是「%s」，数值已按 %.6g 倍正确换算，%d 根柱子核对一致。"
@@ -395,6 +407,60 @@ def _unit_check(builder, note, document, figure, model, headers, unit, axis_name
                     "换算系数：%.6g" % factor, "换算后逐柱核对"],
         )
         note("program", "done", title, "单位换算已核对", None)
+
+
+def _x_unit_check(builder, note, document, figure, axis, headers):
+    """Check the numeric x ticks against an explicitly named source column."""
+    label = normalize_label(axis.name)
+    if not label or not axis.unit or not axis.label_rect:
+        return
+    candidates = [(header, index) for header in headers
+                  for index, name in enumerate(header.names)
+                  if normalize_label(name) == label and header.units[index]]
+    if len(candidates) != 1:
+        return
+    header, column = candidates[0]
+    source_unit = header.units[column]
+    cells = [header.table.cell(row, column)
+             for row in range(header.row_index + 1, len(header.table.rows))]
+    measured = [(parse_number(cell.value), cell) for cell in cells if cell is not None]
+    values = {}
+    for value, cell in measured:
+        if value is not None:
+            values.setdefault(value, cell)
+    raw = sorted(values)
+    visible = sorted({tick.value for tick in axis.ticks})
+    factor = unit_factor(source_unit, axis.unit)
+    if len(visible) < 2 or len(raw) != len(visible):
+        return
+    span = visible[-1] - visible[0]
+
+    def fits(expected):
+        return all(abs(found - value) <= tolerance(span, value)
+                   for found, value in zip(visible, expected))
+
+    if factor is not None and fits([value * factor for value in raw]):
+        status, summary = "pass", "横轴刻度与源表按单位换算后的数值一致。"
+    elif fits(raw) and normalize_unit(source_unit) != normalize_unit(axis.unit):
+        status, summary = "fail", (
+            "图上横轴标为「%s」，刻度直接沿用了源表的「%s」数值，单位不匹配。"
+            % (axis.unit, source_unit))
+    elif normalize_unit(source_unit) != normalize_unit(axis.unit):
+        status, summary = "review", "横轴和源表使用不同单位，现有证据不足以确认换算。"
+    else:
+        return
+    title = "图 %s：横轴单位核对" % figure.number
+    evidence = [_pdf_ref(document, figure.page, axis.label_rect, "横轴单位")]
+    evidence.extend(_pdf_ref(document, figure.page, tick.rect, "横轴刻度 " + tick.text)
+                    for tick in axis.ticks[:12])
+    finding_id = builder.add(
+        title=title, kind="unit", status=status, summary=summary, pdf=evidence,
+        src=[_source_ref(sources.describe_location(header, column, [cell.a1 for cell in values.values()]))],
+        details={"axis": "x", "chart_unit": axis.unit, "source_unit": source_unit,
+                 "chart_ticks": visible, "source_values": raw},
+        checks=["图上横轴标签", "同名源表列", "刻度与单位换算"],
+    )
+    note("program", "review" if status == "review" else "done", title, summary, finding_id)
 
 
 def _missing_check(builder, note, document, figure, model, headers, caption):
@@ -960,9 +1026,8 @@ def _profile_findings(builder, note, document, figure, page_obj, profile,
                                     int(profile["rows"][0]), int(profile["rows"][1]))
 
     pdf_refs = [
-        _pdf_ref(document, figure.page, figure.rect,
-                 "图 %s 子图 %s" % (figure.number, profile.get("caption_sub") or ""),
-                 figure.caption_line),
+        _pdf_ref(document, figure.page, roi,
+                 "图 %s 子图 %s" % (figure.number, profile.get("caption_sub") or "")),
         _pdf_ref(document, figure.page, bar_rect, "%s 柱" % label),
     ]
     src_refs = []

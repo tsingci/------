@@ -36,7 +36,8 @@ const counts = computed(() => {
   return c
 })
 
-const running = computed(() => props.status === 'running' || props.status === 'queued' || props.status === 'awaiting_review')
+const waiting = computed(() => props.status === 'awaiting_review')
+const running = computed(() => props.status === 'running' || props.status === 'queued')
 
 function stateMeta(state) {
   const s = String(state || '').toLowerCase()
@@ -83,7 +84,7 @@ watch(
         <span class="count mono">{{ events.length }}</span>
         <AppIcon v-if="collapsible" name="chevron" :size="14" class="chev" />
       </button>
-      <span v-if="!collapsed" class="head-sub">真实事件 · 来自后台任务</span>
+      <span v-if="!collapsed" class="head-sub">后台实时事件</span>
     </header>
 
     <template v-if="!collapsed">
@@ -114,7 +115,7 @@ watch(
           <div class="ev-top">
             <span class="actor-badge">{{ actorMeta(e.actor).text }}</span>
             <span class="ev-state" :class="'s-' + stateMeta(e.state).tone">{{ stateMeta(e.state).text }}</span>
-            <span class="ev-time mono">{{ timeText(e.receivedAt || e.ts) }}</span>
+            <span class="ev-time mono">{{ timeText(e.ts || e.receivedAt) }}</span>
           </div>
           <p class="ev-title">{{ e.title }}</p>
           <p v-if="e.findingId" class="ev-link">
@@ -136,6 +137,7 @@ watch(
 
       <footer class="ev-foot">
         <span v-if="running" class="live-note"><span class="spin" /> 任务进行中，事件会自动追加</span>
+        <span v-else-if="waiting" class="live-note">等待复核，后续处理会追加到流程</span>
         <span v-else class="live-note done">任务已结束，展示本次全部 {{ events.length }} 条事件</span>
       </footer>
     </template>
@@ -155,22 +157,23 @@ watch(
 }
 .events.collapsed { height: auto; align-self: flex-start; }
 .ev-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 6px 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 9px;
+  min-width: 0;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
   flex: none;
 }
 .ev-head .head-btn {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden;
   border: none; background: none; padding: 2px 0; cursor: pointer; color: var(--text-2);
 }
 .ev-head .head-btn.disabled { cursor: default; }
-.head-title { font-size: 12.5px; font-weight: 700; letter-spacing: .3px; }
+.head-title { font-size: 12.5px; font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
 .count { font-size: 10.5px; color: var(--muted); background: var(--surface-3); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
 .chev { color: var(--muted); transition: transform .18s ease; }
 .collapsed .chev { transform: rotate(-90deg); }
-.head-sub { font-size: 10.5px; color: var(--faint); }
+.head-sub { font-size: 10px; color: var(--faint); white-space: nowrap; flex: none; }
 .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
 .pulse.live { background: var(--pass); box-shadow: 0 0 0 2px rgba(21, 128, 61, .18); animation: pulse-ring 1.6s ease-out infinite; }
 .filters { display: flex; gap: 3px; padding: 6px 8px 0; flex: none; }
@@ -194,7 +197,7 @@ watch(
 .a-ocr { color: var(--ocr); }
 .a-ai { color: var(--ai); }
 .a-human { color: var(--human); }
-.ev-list { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.ev-list { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 14px; }
 .ev-empty {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 26px 12px; font-size: 11.5px; color: var(--faint); text-align: center; line-height: 1.6;
@@ -207,6 +210,10 @@ watch(
   border-radius: 7px;
   background: var(--surface);
   animation: rise .18s ease-out;
+}
+.ev-item + .ev-item::before {
+  content: '↓'; position: absolute; left: 12px; top: -15px;
+  font-size: 12px; line-height: 13px; color: var(--muted);
 }
 .ev-item.clickable { cursor: pointer; }
 .ev-item.clickable:hover { background: #fbfdff; border-color: var(--border-strong); }

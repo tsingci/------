@@ -60,6 +60,19 @@ export function normalizeFinding(raw, index) {
   const status = FINDING_STATUSES.has(f.status) ? f.status : 'review'
   const pdf = (Array.isArray(f.pdf) ? f.pdf : []).map(normalizePdfEvidence).filter(Boolean)
   const source = (Array.isArray(f.source) ? f.source : []).map(normalizeSourceEvidence).filter(Boolean)
+  const options = normalizeOptions(f.options)
+  const rawRes = f.resolution || f.resolved || null
+  const resolution = rawRes && typeof rawRes === 'object'
+    ? {
+        action: rawRes.action === 'ai' ? 'ai' : 'human',
+        choice: rawRes.choice != null ? String(rawRes.choice) : '',
+        at: rawRes.at || rawRes.time || null,
+        label: options.find((o) => o.id === String(rawRes.choice))?.label
+          || (rawRes.label != null ? String(rawRes.label) : '')
+      }
+    : rawRes
+      ? { action: 'human', choice: '', at: null, label: '' }
+      : null
   return {
     id: f.id != null ? String(f.id) : 'finding-' + index,
     title: f.title ? String(f.title) : '未命名核验项',
@@ -73,7 +86,8 @@ export function normalizeFinding(raw, index) {
       .filter(Boolean),
     pdf,
     source,
-    options: normalizeOptions(f.options),
+    options,
+    resolution,
     evidence: [...pdf, ...source]
   }
 }
@@ -90,7 +104,7 @@ export function normalizeEvent(raw, index) {
     detailEntries: detailEntries(e.detail),
     detailText: textValue(e.detail),
     findingId: e.finding_id != null ? String(e.finding_id) : '',
-    ts: e.ts || e.time || e.timestamp || null
+    ts: e.at || e.ts || e.time || e.timestamp || null
   }
 }
 

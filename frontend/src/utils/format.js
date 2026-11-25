@@ -68,7 +68,12 @@ export function kindText(kind) {
     text_chart: '图文结论',
     composite: '复合图拆分',
     axis: '坐标轴',
-    source_missing: '缺少源表'
+    source_missing: '缺少源表',
+    unverified_claim: '正文说法未核对',
+    caption_series: '图注与图例',
+    axis_unit: '坐标轴单位',
+    chart_source: '图与源表',
+    missing: '漏画检查'
   }
   return map[kind] || kind || '核验项'
 }
@@ -272,7 +277,9 @@ export function detailEntries(value) {
       if (item == null || item === '') return
       if (typeof item === 'object') {
         const text = compactValue(item)
-        if (text) rows.push({ label: '第 ' + (i + 1) + ' 项', text })
+        if (!text) return
+        const name = item.letter || item.name || item.title || item.label || item.id
+        rows.push({ label: name ? String(name) : '第 ' + (i + 1) + ' 项', text })
       } else {
         rows.push({ label: '', text: compactValue(item) })
       }

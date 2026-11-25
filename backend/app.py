@@ -120,6 +120,24 @@ def _demo_files():
     return paper, source
 
 
+def _demo_mismatch_source(data):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    with BytesIO(data) as original, BytesIO() as changed:
+        workbook = load_workbook(original)
+        try:
+            sheet = workbook["Figure 2a"]
+            for row in range(4, 110):
+                cell = sheet.cell(row, 16)
+                if isinstance(cell.value, (int, float)):
+                    cell.value = cell.value * 0.8
+            workbook.save(changed)
+            return changed.getvalue()
+        finally:
+            workbook.close()
+
+
 def _safe_name(filename, fallback):
     if not filename:
         return fallback
@@ -236,18 +254,29 @@ def _register_routes(app):
         paper, source = _demo_files()
         if paper is None or not paper.is_file():
             return _error("本机未准备好演示论文，请手动上传 PDF 与源表", 503)
+        demo_case = request.args.get("case", "original")
+        if demo_case not in {"original", "source-mismatch"}:
+            return _error("未知演示类型")
+        source_data = source.read_bytes() if source and source.is_file() else None
+        source_name = source.name if source_data is not None else None
+        if demo_case == "source-mismatch":
+            if source_name != "elife-103497-fig2-data1.xlsx" or not source_data:
+                return _error("差异演示需要原始图 2 Excel 源表", 503)
+            source_data = _demo_mismatch_source(source_data)
+            source_name = "elife-103497-fig2-demo-edited.xlsx"
         audit_id = uuid.uuid4().hex
         workdir = config.audit_dir(audit_id)
         (workdir / "paper.pdf").write_bytes(paper.read_bytes())
-        source_name = None
-        if source is not None and source.is_file():
-            (workdir / "source.bin").write_bytes(source.read_bytes())
-            source_name = source.name
+        if source_data is not None:
+            (workdir / "source.bin").write_bytes(source_data)
         db.create_audit(audit_id, paper.name, source_name, "manual", None,
-                        {"uploaded_at": utc_now(), "demo": True})
+                        {"uploaded_at": utc_now(), "demo": demo_case})
         db.add_event(audit_id, "human", "done", "载入内置演示材料",
                      "PDF：%s%s" % (paper.name,
                                    "；源表：%s" % source_name if source_name else ""))
+        if demo_case == "source-mismatch":
+            db.add_event(audit_id, "program", "done", "已生成差异演示用副本",
+                         "仅缩放源表 Figure 2a 的 P4:P109，原 PDF 和出版方 Excel 均未修改。")
         pipeline.enqueue(audit_id)
         return jsonify({"id": audit_id, "status": "queued"}), 202
 

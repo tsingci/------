@@ -128,11 +128,11 @@ async function start() {
   }
 }
 
-async function startDemo() {
+async function startDemo(demoCase) {
   error.value = ''
   demoStarting.value = true
   try {
-    const result = await api.startDemo()
+    const result = await api.startDemo(demoCase)
     if (!result?.id) throw new Error('内置演示接口未返回任务 id。')
     toast('已载入内置样例', 'success')
     emit('started', { id: String(result.id), status: result.status || 'queued' })
@@ -254,10 +254,14 @@ function openSettings() {
         <AppIcon v-else name="play" :size="14" />
         {{ starting ? '提交中…' : '开始三方核验' }}
       </button>
-      <button class="btn demo" :disabled="demoStarting || starting" @click="startDemo">
+      <button class="btn demo" :disabled="demoStarting || starting" @click="startDemo('original')">
         <span v-if="demoStarting" class="spin" />
         <AppIcon v-else name="sparkles" :size="14" />
         使用内置样例
+      </button>
+      <button class="btn demo" :disabled="demoStarting || starting" @click="startDemo('source-mismatch')"
+        title="使用真实论文与专门修改过的 Excel 副本">
+        演示源表差异
       </button>
     </div>
   </div>

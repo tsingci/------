@@ -84,6 +84,7 @@ class Figure:
     drawings: list = field(default_factory=list)
     lines: list = field(default_factory=list)
     has_image: bool = False
+    ocr_lines: list = field(default_factory=list)
 
 
 @dataclass
@@ -436,10 +437,10 @@ def load_document(path, on_ocr=None):
                 if len(tick_lines) >= 2 or not (figure.has_image or figure.drawings):
                     continue
                 recognized = _ocr_lines(document[figure.page - 1], figure.page, figure.rect, on_ocr)
-                figure.lines.extend(line for line in recognized if not any(
+                figure.ocr_lines = [line for line in recognized if not any(
                     old.text == line.text and abs(old.rect[1] - line.rect[1]) < 8
                     for old in figure.lines
-                ))
+                )]
                 remaining_ocr -= 1
     finally:
         document.close()

@@ -148,7 +148,7 @@ def _safe_error(exc):
 # AI assistance
 # --------------------------------------------------------------------------- #
 
-_AI_KINDS = {"read_quality", "text_chart", "missing_series", "structure"}
+_AI_KINDS = {"read_quality", "text_chart", "missing_series", "structure", "composite"}
 
 _SYSTEM = (
     "你是 ChartAudit 的图表复核助手。只根据提供的原图和文字回答，"
@@ -228,6 +228,8 @@ def _adopt_suggestion(finding, result, provider):
 
 def suggest_with_ai(audit_id, finding, provider, api_key, document, figure):
     """Ask the model for one candidate. Returns {ok, parsed, error}."""
+    db.add_event(audit_id, "ai", "running", "AI 正在查看证据",
+                 "供应商模型：%s" % provider.get("model"), finding.get("id"))
     contents = [_context_text(finding)]
     image_bytes = None
     if figure is not None and document is not None:
@@ -240,13 +242,31 @@ def suggest_with_ai(audit_id, finding, provider, api_key, document, figure):
         except Exception as exc:
             db.add_event(audit_id, "ai", "review", "无法截取图形区域",
                          _safe_error(exc), finding.get("id"))
+    elif document is not None:
+        refs = finding.get("pdf") or []
+        for ref in refs:
+            rect = ref.get("rect")
+            if not isinstance(rect, (tuple, list)) or len(rect) != 4:
+                continue
+            try:
+                with pymupdf.open(document.path) as pdf:
+                    page = pdf[int(ref["page"]) - 1]
+                    clip = pymupdf.Rect(rect[0] * page.rect.width, rect[1] * page.rect.height,
+                                        rect[2] * page.rect.width, rect[3] * page.rect.height) & page.rect
+                    if clip.width < 5 or clip.height < 5:
+                        continue
+                    image_bytes = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), clip=clip,
+                                                  alpha=False).tobytes("png")
+                    break
+            except (KeyError, ValueError, IndexError, TypeError, RuntimeError):
+                continue
     messages = [{"role": "system", "content": _SYSTEM}]
     user_content = [{"type": "text", "text": contents[0]}]
     if image_bytes:
         user_content.append(ai.image_part(image_bytes))
     messages.append({"role": "user", "content": user_content})
 
-    response = ai.chat(provider, api_key, messages, max_tokens=500)
+    response = ai.chat(provider, api_key, messages, max_tokens=2400)
     if not response.get("ok"):
         db.add_event(audit_id, "ai", "failed", "AI 复核失败",
                      response.get("error") or "未知错误", finding.get("id"))

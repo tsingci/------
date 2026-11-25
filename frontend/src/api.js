@@ -96,7 +96,10 @@ export const api = {
   createAudit: ({ pdf, source, providerId, mode, onProgress }) =>
     uploadWithProgress('/api/audits', { pdf, source, providerId, mode }, onProgress),
 
-  startDemo: (opts) => request('/api/demo', { method: 'POST', ...(opts || {}) }),
+  startDemo: (demoCase) => request(
+    demoCase === 'source-mismatch' ? '/api/demo?case=source-mismatch' : '/api/demo',
+    { method: 'POST' }
+  ),
 
   getAudit: (id, { signal } = {}) => request(`/api/audits/${encodeURIComponent(id)}`, { signal }),
 

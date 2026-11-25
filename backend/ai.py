@@ -108,29 +108,18 @@ def chat(provider, api_key, messages, max_tokens=900, timeout=None):
             "model": data.get("model") or model}
 
 
-_JSON_BLOCK_RE = re.compile(r"\\{.*\\}", re.DOTALL)
-
-
 def extract_json(text):
     if not text:
         return None
-    cleaned = text.strip()
-    cleaned = re.sub(r"^\x60\x60\x60(?:json)?", "", cleaned).strip()
-    cleaned = re.sub(r"\x60\x60\x60$", "", cleaned).strip()
-    try:
-        parsed = json.loads(cleaned)
-        return parsed if isinstance(parsed, dict) else None
-    except json.JSONDecodeError:
-        pass
-    m = _JSON_BLOCK_RE.search(cleaned)
-    if not m:
-        return None
-    try:
-        parsed = json.loads(m.group(0))
-        return parsed if isinstance(parsed, dict) else None
-    except json.JSONDecodeError:
-        return None
-
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\{", text):
+        try:
+            parsed, _ = decoder.raw_decode(text[match.start():])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict) and any(k in parsed for k in ("choice", "reason", "evidence")):
+            return parsed
+    return None
 
 def image_part(png_bytes):
     return {

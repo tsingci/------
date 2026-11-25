@@ -36,6 +36,7 @@ const srcCount = computed(() => props.finding.source?.length || 0)
         <span class="dot">·</span>
         <span title="源表证据位置">表 {{ srcCount }}</span>
       </span>
+      <span v-if="finding.resolution" class="resolved-tag" title="已记录复核结果">已复核</span>
       <span v-if="finding.detailsEntries && finding.detailsEntries.length" class="has-detail" title="包含详细信息">
         <AppIcon name="link" :size="11" />
       </span>
@@ -47,6 +48,7 @@ const srcCount = computed(() => props.finding.source?.length || 0)
 .finding-card {
   position: relative;
   display: block; width: 100%;
+  flex: none;
   text-align: left;
   padding: 9px 11px 8px 14px;
   border: 1px solid var(--border);
@@ -100,4 +102,8 @@ const srcCount = computed(() => props.finding.source?.length || 0)
 .ev-counts { margin-left: auto; }
 .dot { margin: 0 2px; opacity: .6; }
 .has-detail { display: inline-flex; color: var(--faint); }
+.resolved-tag {
+  font-size: 9.5px; line-height: 15px; padding: 0 5px; border-radius: 3px;
+  color: var(--pass); background: var(--pass-soft); border: 1px solid var(--pass-line);
+}
 </style>
