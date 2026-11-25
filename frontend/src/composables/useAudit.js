@@ -61,6 +61,14 @@ export function normalizeFinding(raw, index) {
   const pdf = (Array.isArray(f.pdf) ? f.pdf : []).map(normalizePdfEvidence).filter(Boolean)
   const source = (Array.isArray(f.source) ? f.source : []).map(normalizeSourceEvidence).filter(Boolean)
   const options = normalizeOptions(f.options)
+  const rawSuggestion = f.ai_suggestion
+  const aiSuggestion = rawSuggestion && typeof rawSuggestion === 'object'
+    ? {
+        label: options.find((option) => option.id === rawSuggestion.choice)?.label || '',
+        reason: textValue(rawSuggestion.reason),
+        evidence: textValue(rawSuggestion.evidence)
+      }
+    : null
   const rawRes = f.resolution || f.resolved || null
   const resolution = rawRes && typeof rawRes === 'object'
     ? {
@@ -87,6 +95,7 @@ export function normalizeFinding(raw, index) {
     pdf,
     source,
     options,
+    aiSuggestion,
     resolution,
     evidence: [...pdf, ...source]
   }

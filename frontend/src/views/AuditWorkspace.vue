@@ -658,6 +658,14 @@ onBeforeUnmount(() => {
               <template v-else-if="selected.resolution.choice">· {{ selected.resolution.choice }}</template>
               <template v-if="selected.resolution.at">· {{ timeText(selected.resolution.at) }}</template>
             </p>
+            <div v-if="selected.aiSuggestion" class="review-notice">
+              <AppIcon name="sparkles" :size="13" />
+              <div>
+                <strong>AI 复核建议</strong> · {{ selected.aiSuggestion.label || '未选出可用候选' }}
+                <p v-if="selected.aiSuggestion.reason">{{ selected.aiSuggestion.reason }}</p>
+                <p v-if="selected.aiSuggestion.evidence">参考证据 · {{ selected.aiSuggestion.evidence }}</p>
+              </div>
+            </div>
             <p v-if="resolveNotice" class="review-notice">
               <AppIcon name="alert" :size="13" />
               {{ resolveNotice }}
