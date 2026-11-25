@@ -325,7 +325,13 @@ def suggest_with_ai(audit_id, finding, provider, api_key, document, figure):
         db.add_event(audit_id, "ai", "failed", "AI 复核失败",
                      response.get("error") or "未知错误", finding.get("id"))
         return {"ok": False, "error": response.get("error")}
-    parsed = ai.extract_json(response.get("content") or "")
+    response_text = (response.get("content") or "").strip()
+    parsed = ai.extract_json(response_text)
+    if parsed is None and is_missing_data(finding) and response_text:
+        # Some compatible providers return the candidate ID as plain text.
+        known_choice = safe_ai_choice(finding, response_text)
+        if known_choice is not None:
+            parsed = {"choice": known_choice}
     if parsed is None:
         db.add_event(audit_id, "ai", "review", "AI 返回内容无法解析",
                      (response.get("content") or "")[:200], finding.get("id"))
@@ -361,7 +367,8 @@ def _context_text(finding):
     if is_missing_data(finding):
         lines.append("这是缺失数据项：不得估算、补全或推断任何数值；"
                      "只能从上面的候选里选择一个，或回答无法判断。")
-        lines.append("请只返回候选 id 或空字符串，不要给出任何数值或补值。")
+        lines.append("请按要求返回 JSON 对象。choice 只填候选 id 或空字符串，"
+                     "reason 和 evidence 简述可见缺口或所需的补充材料。")
     else:
         lines.append("请从候选里选一个，或给出更合适的判断，并说明图中的依据。")
     return "\n".join(lines)

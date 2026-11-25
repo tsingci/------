@@ -482,14 +482,10 @@ class ChartAuditTest(unittest.TestCase):
         self.assertTrue(any(e["title"] == "AI 建议包含推测值，已拒绝"
                             for e in refreshed["events"]))
 
-        # A proposal that only picks an offered option is adopted as a suggestion,
-        # but it still does not confirm the item or change its evidence.
+        # A provider may return only the exact candidate ID as plain text.
         def fake_pick(*args, **kwargs):
             return {"ok": True,
-                    "content": json.dumps({"choice": "confirm_gap",
-                                           "reason": "图中确有缺口，源表对应行为空",
-                                           "evidence": "第 6 页子图 B"},
-                                          ensure_ascii=False),
+                    "content": "confirm_gap",
                     "error": None, "model": "fake-model"}
 
         with mock.patch.dict(os.environ, {"CHARTAUDIT_AI_KEY": "test-key"}), \
