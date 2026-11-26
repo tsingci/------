@@ -14,6 +14,46 @@ python -m venv .venv
 
 浏览器打开 [本地工作台](http://127.0.0.1:8872)。默认只监听本机。需要改端口时可用 `.\start-local.ps1 -Port 8873`。
 
+## 命令行提取 PDF 图表
+
+`extract_figures.py` 是独立的小工具，用程序从论文 PDF 中定位带图注的整图，并尝试把带 A、B、C 等真实面板标记的复合图切成子图。它不调用 AI，也不接入网页审计流程。程序无法确认图注或子图边界时，会在清单里标成“待复核”，不猜位置。当前版本不提取表格。
+
+需要 Python 3.12。首次使用可在项目根目录安装依赖：
+
+```powershell
+python -m pip install -r backend/requirements.txt
+```
+
+提取整图及可识别的子图：
+
+```powershell
+python extract_figures.py "论文/Rudgalvyte-et-al-eLife-103497.pdf" --output "outputs/pdf-extract-demo"
+```
+
+也可以使用短参数 `-o`，并指定 PNG 清晰度倍率：
+
+```powershell
+python extract_figures.py "论文/我的论文.pdf" -o "outputs/我的论文图表" --zoom 2
+```
+
+输出目录中每个成功定位的整图有一张 PNG；若能可靠识别子图，会另外生成如 `Figure-2_标题-(A).png` 的子图 PNG。`manifest.json` 记录图号、图注、PDF 页码、整图与子图的页面坐标、像素框、文件名及处理状态。输入 PDF 只读，不会被修改；遇到同名输出文件时会自动加编号，避免覆盖。
+
+若已有旧版整图清单（例如 v2）而只想补做子图切分，可使用：
+
+```powershell
+python extract_figures.py "论文/我的论文.pdf" -o "outputs/旧提取结果" --enrich-existing
+```
+
+补做时会校验输入 PDF 与清单记录的是同一份文件，并保留原有整图记录及 PNG。不要把另一个 PDF 指向该输出目录。
+
+本项目的 eLife 样例已经放在 `extracted/`。运行以下命令可打开独立的位置核对页；左侧选整图或子图，右侧会跳到 PDF 对应页并显示其框线：
+
+```powershell
+python extracted/serve_viewer.py
+```
+
+浏览器打开 `http://127.0.0.1:8766/extracted/`。该页面只用于检查 JSON 坐标与 PDF 位置，不属于主系统。
+
 ## 视觉模型
 
 默认供应商是中国移动云 ecloud，协议为 OpenAI Chat Completions。模型为 deepseek-v4.1-flash。设置本地模型密钥时运行下面的命令并按提示输入。模型密钥以密文保存，主密钥在独立文件中，应用启动时从后端读取。
