@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>图表与 PDF 位置核对</title>
+  <style>
+    :root { color-scheme: light; font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2a44; background: #f2f5fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+    header { display:flex; align-items:center; gap:14px; padding:10px 18px; background:#fff; border-bottom:1px solid #dce3ee; flex-wrap:wrap; }
+    h1 { margin:0; font-size:17px; }
+    #status { color:#65728a; }
+    .layout { min-height:0; display:grid; grid-template-columns:minmax(300px, 34%) 1fr; gap:12px; padding:12px; }
+    aside, main { min-height:0; background:#fff; border:1px solid #dce3ee; border-radius:10px; overflow:hidden; }
+    aside { display:flex; flex-direction:column; }
+    .hint { padding:10px 12px; color:#66748b; border-bottom:1px solid #e7ebf2; }
+    #figures { overflow:auto; padding:8px; }
+    .group { border:1px solid #e3e9f2; border-radius:9px; margin:0 0 10px; background:#fbfcfe; }
+    .parent { width:100%; text-align:left; display:grid; grid-template-columns:104px 1fr; gap:10px; padding:8px; border:0; border-radius:8px; background:transparent; color:inherit; cursor:pointer; }
+    .parent.active { background:#eef4ff; box-shadow: inset 0 0 0 2px #356bd1; }
+    .children { padding:0 8px 8px 8px; display:flex; flex-direction:column; gap:6px; }
+    .child { display:grid; grid-template-columns:72px 1fr; gap:8px; align-items:center; padding:5px 7px; border:1px solid #e0e6ef; border-radius:7px; background:#fff; color:inherit; cursor:pointer; text-align:left; }
+    .child.active { border-color:#e87500; background:#fff6ec; box-shadow: inset 0 0 0 1px #e87500; }
+    .child img { width:72px; height:54px; object-fit:contain; background:#f2f4f7; border-radius:4px; }
+    .item img { width:104px; height:78px; object-fit:contain; background:#f2f4f7; border-radius:4px; }
+    .title { font-weight:650; }
+    .meta { color:#65728a; margin-top:3px; font-size:12px; }
+    .badge { display:inline-block; font-size:11px; padding:0 6px; border-radius:9px; background:#eef2f8; color:#4d5f7a; margin-left:6px; }
+    .badge.split { background:#e6f5ec; color:#1d6b3a; }
+    .badge.warn { background:#fdf0d9; color:#8a5a12; }
+    .badge.none { background:#eef2f8; color:#5a6b85; }
+    .empty-note { padding:6px 4px 10px; color:#8a6a2a; font-size:12px; }
+    main { display:flex; flex-direction:column; }
+    .toolbar { flex:none; min-height:44px; display:flex; align-items:center; gap:9px; padding:7px 12px; border-bottom:1px solid #e7ebf2; flex-wrap:wrap; }
+    button, .file-label { font:inherit; color:#284a82; background:#f7f9fc; border:1px solid #ccd6e5; border-radius:6px; padding:5px 9px; cursor:pointer; }
+    button:disabled { opacity:.45; cursor:default; }
+    #pageInfo { margin-right:auto; color:#44536c; }
+    #coords { width:100%; overflow-wrap:anywhere; color:#58657a; font:11px/1.45 Consolas, monospace; white-space:pre-wrap; }
+    #pdfInput { display:none; }
+    #scroller { min-height:0; flex:1; overflow:auto; padding:16px; display:flex; justify-content:center; align-items:flex-start; background:#e9edf4; }
+    #stage { position:relative; }
+    #pageCanvas { display:block; background:white; box-shadow:0 2px 12px #33415530; }
+    #overlay { position:absolute; left:0; top:0; pointer-events:none; }
+    #empty { margin:auto; max-width:500px; color:#64748b; text-align:center; padding:30px; }
+    @media(max-width:760px) { body {height:auto; min-height:100vh;} .layout {grid-template-columns:1fr; grid-template-rows:46vh 54vh;} }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>图表与 PDF 位置核对</h1>
+    <span id="status">正在读取 manifest.json…</span>
+  </header>
+  <div class="layout">
+    <aside>
+      <div class="hint">左侧按“整图 → 子图”分层。选整图时橙框只覆盖父图范围；选子图时橙框只覆盖该子图范围。框与坐标都来自 manifest。</div>
+      <div id="figures"></div>
+    </aside>
+    <main>
+      <div class="toolbar">
+        <span id="pageInfo">尚未加载 PDF</span>
+        <button id="prev" disabled>上一页</button><button id="next" disabled>下一页</button>
+        <label class="file-label" for="pdfInput">选择原 PDF</label><input id="pdfInput" type="file" accept="application/pdf,.pdf">
+        <span id="coords"></span>
+      </div>
+      <div id="scroller">
+        <div id="empty">如果没有自动找到原 PDF，请点“选择原 PDF”。<br>该页面通过 manifest.json 中的页码和裁剪框验证位置。</div>
+        <div id="stage" hidden>
+          <canvas id="pageCanvas"></canvas>
+          <canvas id="overlay"></canvas>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script type="module">
+    import * as pdfjsLib from '../../frontend/node_modules/pdfjs-dist/build/pdf.mjs';
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+      '../../frontend/node_modules/pdfjs-dist/build/pdf.worker.mjs', import.meta.url,
+    ).href;
+
+    const $ = (id) => document.getElementById(id);
+    const pageCanvas = $('pageCanvas');
+    const pageCtx = pageCanvas.getContext('2d');
+    const overlay = $('overlay');
+    const overlayCtx = overlay.getContext('2d');
+    let manifest = null, pdf = null, current = null, renderToken = 0;
+    let lastAutoLoadError = '';
+    let viewPage = 1;
+
+    const status = (text) => { $('status').textContent = text; };
+    const fmt = (value) => (typeof value === 'number' ? value.toFixed(2) : String(value));
+
+    /* ---------------------------------------------------------------------
+       Manifest access.  Old manifests only carry parent figures; they still
+       work because every field read here is optional except png/page.
+       --------------------------------------------------------------------- */
+    function allEntries() {
+      return (manifest && Array.isArray(manifest.figures)) ? manifest.figures : [];
+    }
+
+    function isChild(entry) { return Boolean(entry && entry.parent_id); }
+
+    function parentsWithChildren() {
+      const entries = allEntries();
+      const children = new Map();
+      for (const entry of entries) {
+        if (!isChild(entry)) continue;
+        if (!children.has(entry.parent_id)) children.set(entry.parent_id, []);
+        children.get(entry.parent_id).push(entry);
+      }
+      return { entries, children };
+    }
+
+    function childrenOf(entry) {
+      const { children } = parentsWithChildren();
+      const byId = children.get(entry.figure_id) || [];
+      // a manifest may point at children by id list only (older/partial files)
+      const listed = new Set(entry.panel_children || []);
+      const picked = byId.filter((child) => !listed.size || listed.has(child.figure_id));
+      return picked.sort((a, b) => (a.panel_letter || '').localeCompare(b.panel_letter || ''));
+    }
+
+    function labelOf(entry) {
+      if (isChild(entry)) return `图 ${entry.figure_number} (${entry.panel_letter})`;
+      const sub = entry.subfigure ? entry.subfigure.toUpperCase() : '';
+      const supp = entry.supplement ? ` -supplement ${entry.supplement}` : '';
+      return `图 ${entry.figure_number}${sub}${supp}`;
+    }
+
+    /* ---------------------------------------------------------------------
+       PDF-space box for an entry.
+
+       `rect` in the manifest is PyMuPDF's top-left origin convention.  PDF.js
+       viewports use the PDF's bottom-left origin, and older pdf.js builds
+       exposed `viewport.convertToViewportRectangle` for the flip -- that helper
+       is not available in every version, so the mapping is done on page
+       proportions instead: both `rect` and `bbox_px` share the top-left origin,
+       so "point / page size * viewport size" is correct without any flip and is
+       independent of the render zoom.  bbox_px is preferred when present.
+       --------------------------------------------------------------------- */
+    function pageSizeOf(entry, pageView) {
+      if (Array.isArray(entry.page_size) && entry.page_size.length === 2
+          && entry.page_size[0] > 0 && entry.page_size[1] > 0) {
+        return entry.page_size;
+      }
+      return [pageView.width, pageView.height];
+    }
+
+    function boxInViewport(entry, viewport, pageView) {
+      const rasterSize = entry.page_raster_size_px;
+      const bbox = entry.bbox_px;
+      if (bbox && Array.isArray(rasterSize) && rasterSize.length === 2
+          && rasterSize[0] > 0 && rasterSize[1] > 0) {
+        const sx = viewport.width / rasterSize[0];
+        const sy = viewport.height / rasterSize[1];
+        return {
+          x: bbox.x_min * sx,
+          y: bbox.y_min * sy,
+          w: Math.max(1, bbox.width * sx),
+          h: Math.max(1, bbox.height * sy),
+          source: 'bbox_px',
+        };
+      }
+      const rect = entry.rect;
+      if (Array.isArray(rect) && rect.length === 4) {
+        const pageSize = pageSizeOf(entry, pageView);
+        const sx = viewport.width / pageSize[0];
+        const sy = viewport.height / pageSize[1];
+        return {
+          x: rect[0] * sx,
+          y: rect[1] * sy,
+          w: Math.max(1, (rect[2] - rect[0]) * sx),
+          h: Math.max(1, (rect[3] - rect[1]) * sy),
+          source: 'rect',
+        };
+      }
+      return null;
+    }
+
+    /* ---------------------------------------------------------------------
+       Left panel: parent figure + its children, two levels.
+       --------------------------------------------------------------------- */
+    function thumbnail(entry) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.loading = 'lazy';
+      if (entry.png) image.src = entry.png;
+      else image.style.visibility = 'hidden';
+      return image;
+    }
+
+    function badge(entry) {
+      const span = document.createElement('span');
+      const state = entry.panel_status || (isChild(entry) ? 'split' : 'none');
+      span.className = 'badge ' + (state === 'split' ? 'split' : state === 'review_required' ? 'warn' : 'none');
+      span.textContent = isChild(entry)
+        ? (entry.status === 'extracted' ? '子图' : entry.status)
+        : state === 'split' ? '已切分子图' : state === 'review_required' ? '子图待复核' : '整图';
+      return span;
+    }
+
+    function captionOf(entry) {
+      if (entry.caption_title) return entry.caption_title;
+      if (isChild(entry)) {
+        const parent = allEntries().find((item) => item.figure_id === entry.parent_id);
+        if (parent && parent.caption_title) return parent.caption_title;
+      }
+      return entry.caption || '';
+    }
+
+    function buildRow(entry, className, onSelect) {
+      const button = document.createElement('button');
+      button.className = className;
+      button.append(thumbnail(entry));
+      const copy = document.createElement('span');
+      const title = document.createElement('span');
+      title.className = 'title';
+      title.textContent = `${labelOf(entry)} · ${captionOf(entry)}`.slice(0, 150);
+      title.append(badge(entry));
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      const raster = entry.png_size_px ? ` · PNG ${entry.png_size_px[0]}×${entry.png_size_px[1]}px` : '';
+      meta.textContent = `PDF 第 ${entry.page} 页 · ${entry.status}${raster}`;
+      copy.append(title, meta);
+      button.append(copy);
+      button.addEventListener('click', () => onSelect(entry, button));
+      return button;
+    }
+
+    function note(text) {
+      const div = document.createElement('div');
+      div.className = 'empty-note';
+      div.textContent = text;
+      return div;
+    }
+
+    function renderList() {
+      const holder = $('figures');
+      holder.replaceChildren();
+      const { entries } = parentsWithChildren();
+      let parents = 0, children = 0;
+      for (const entry of entries) {
+        if (isChild(entry)) continue;
+        parents += 1;
+        const group = document.createElement('div');
+        group.className = 'group';
+        const parentButton = buildRow(entry, 'parent item', (item, button) => selectEntry(item, button));
+        group.append(parentButton);
+        const kids = childrenOf(entry);
+        const box = document.createElement('div');
+        box.className = 'children';
+        if (kids.length) {
+          for (const child of kids) {
+            box.append(buildRow(child, 'child', (item, button) => selectEntry(item, button)));
+            children += 1;
+          }
+        } else if (entry.panel_reason) {
+          box.append(note(`未切分子图：${entry.panel_reason}`));
+        } else if (!entry.png) {
+          box.append(note('该图没有 PNG（状态：' + entry.status + '）'));
+        }
+        group.append(box);
+        holder.append(group);
+      }
+      const total = manifest && manifest.counts ? manifest.counts : {};
+      status(`已读取 ${parents} 个整图 / ${children} 个子图（清单记录 ${total.figures ?? parents} 父图 / ${total.panels ?? 0} 子图）；来源：${manifest.source_pdf}`);
+    }
+
+    /* ---------------------------------------------------------------------
+       PDF loading and rendering.
+       --------------------------------------------------------------------- */
+    async function readManifest() {
+      const response = await fetch('./manifest.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('无法读取 manifest.json');
+      manifest = await response.json();
+      if (!Array.isArray(manifest.figures)) throw new Error('manifest.json 缺少 figures 数组');
+      renderList();
+    }
+
+    function pdfCandidates() {
+      const name = encodeURIComponent(manifest.source_pdf);
+      return [`../论文/${name}`, `../../论文/${name}`, `../${name}`, `../../${name}`];
+    }
+
+    async function usePdfSource(source) {
+      // pdf.js >= 5 takes a parameter object: { url } or { data }
+      pdf = await pdfjsLib.getDocument(source).promise;
+      $('prev').disabled = false;
+      $('next').disabled = false;
+      return pdf.numPages;
+    }
+
+    async function autoLoadPdf() {
+      const failures = [];
+      for (const candidate of pdfCandidates()) {
+        const url = new URL(candidate, location.href).href;
+        try {
+          const pages = await usePdfSource({ url });
+          status(`PDF 已加载，共 ${pages} 页；来源：${manifest.source_pdf}`);
+          if (current) {
+            viewPage = current.page;
+            await renderPage(current, viewPage);
+          }
+          return;
+        } catch (error) {
+          failures.push(`${decodeURIComponent(candidate)}: ${error && error.message ? error.message : error}`);
+        }
+      }
+      status(`图片已就绪；请选择原 PDF：${manifest.source_pdf}`);
+      lastAutoLoadError = failures.join(' | ');
+      if (failures.length) {
+        console.warn('自动加载 PDF 失败：' + lastAutoLoadError);
+      }
+    }
+
+    async function ensurePdf() {
+      if (pdf) return true;
+      await autoLoadPdf();
+      return Boolean(pdf);
+    }
+
+    function drawBox(box, color, label) {
+      const dpr = window.devicePixelRatio || 1;
+      const x = box.x * dpr, y = box.y * dpr;
+      const w = Math.max(1, box.w * dpr), h = Math.max(1, box.h * dpr);
+      overlayCtx.save();
+      overlayCtx.fillStyle = color.fill;
+      overlayCtx.strokeStyle = color.stroke;
+      overlayCtx.lineWidth = Math.max(2, 2 * dpr);
+      overlayCtx.fillRect(x, y, w, h);
+      overlayCtx.strokeRect(x, y, w, h);
+      if (label) {
+        overlayCtx.font = `${12 * dpr}px "Segoe UI", sans-serif`;
+        overlayCtx.fillStyle = color.stroke;
+        overlayCtx.fillText(label, x + 4 * dpr, Math.max(12 * dpr, y - 4 * dpr));
+      }
+      overlayCtx.restore();
+    }
+
+    async function renderPage(entry, pageNumber) {
+      if (!entry) return;
+      if (!pdf) {
+        $('pageInfo').textContent = `清单指向 PDF 第 ${entry.page} 页（尚未加载原 PDF）`;
+        return;
+      }
+      // the page actually rendered: normally the entry's page, but the reader
+      // can page away and then no box may be drawn
+      const shownPage = pageNumber || entry.page;
+      const token = ++renderToken;
+      const page = await pdf.getPage(shownPage);
+      const availableWidth = Math.max(320, $('scroller').clientWidth - 40);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, availableWidth / base.width);
+      const viewport = page.getViewport({ scale });
+      const dpr = window.devicePixelRatio || 1;
+
+      pageCanvas.width = Math.ceil(viewport.width * dpr);
+      pageCanvas.height = Math.ceil(viewport.height * dpr);
+      pageCanvas.style.width = `${viewport.width}px`;
+      pageCanvas.style.height = `${viewport.height}px`;
+      overlay.width = pageCanvas.width;
+      overlay.height = pageCanvas.height;
+      overlay.style.width = `${viewport.width}px`;
+      overlay.style.height = `${viewport.height}px`;
+
+      $('stage').hidden = false;
+      $('empty').hidden = true;
+      await page.render({
+        canvas: pageCanvas,
+        canvasContext: pageCtx,
+        viewport,
+        transform: dpr === 1 ? null : [dpr, 0, 0, dpr, 0, 0],
+      }).promise;
+      if (token !== renderToken) return;
+
+      overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+      // `entry.page` is the page the rectangle belongs to; when the reader pages
+      // away from it the overlay must stay empty so no box lands on a wrong page
+      const onOwnPage = shownPage === entry.page;
+      const box = onOwnPage ? boxInViewport(entry, viewport, base) : null;
+      if (box) {
+        // both levels use the orange frame; the label says which level it is
+        const child = isChild(entry);
+        drawBox(box, child
+          ? { fill: 'rgba(255, 158, 34, .22)', stroke: '#e87500' }
+          : { fill: 'rgba(255, 158, 34, .14)', stroke: '#e87500' },
+          child ? `子图 (${entry.panel_letter})` : '整图');
+      }
+
+      $('pageInfo').textContent = onOwnPage
+        ? `${labelOf(entry)} · PDF 第 ${shownPage} / ${pdf.numPages} 页`
+        : `PDF 第 ${shownPage} / ${pdf.numPages} 页 · 框位于第 ${entry.page} 页`;
+      $('coords').textContent = onOwnPage
+        ? describeCoords(entry, box)
+        : `${describeCoords(entry, null)}\n（当前不是该条目所在页，未绘制框）`;
+      $('prev').disabled = shownPage <= 1;
+      $('next').disabled = shownPage >= pdf.numPages;
+    }
+    function describeCoords(entry, box) {
+      const lines = [];
+      if (Array.isArray(entry.rect)) {
+        lines.push(`PDF 矩形(pt, 左上原点) [${entry.rect.map(fmt).join(', ')}]`);
+      }
+      if (entry.bbox_px) {
+        const b = entry.bbox_px;
+        lines.push(`页面像素框 [${b.x_min}, ${b.y_min}, ${b.x_max}, ${b.y_max}] (${b.width}×${b.height})`);
+      }
+      if (entry.bbox_yolo) {
+        const y = entry.bbox_yolo;
+        lines.push(`YOLO 归一化 [${fmt(y.x_center)}, ${fmt(y.y_center)}, ${fmt(y.width)}, ${fmt(y.height)}]`);
+      }
+      if (entry.letter_rect) {
+        lines.push(`子图标签框(pt) [${entry.letter_rect.map(fmt).join(', ')}] 来源：${entry.letter_source || '?'}`);
+      }
+      if (entry.parent_png) lines.push(`父图：${entry.parent_png}`);
+      if (box) lines.push(`实际绘制：${box.source}`);
+      return lines.join('\n');
+    }
+
+    async function selectEntry(entry, button) {
+      document.querySelectorAll('.parent, .child').forEach((el) => el.classList.remove('active'));
+      if (button) button.classList.add('active');
+      current = entry;
+      viewPage = entry.page;
+      if (!pdf) await ensurePdf();
+      await renderPage(entry, viewPage);
+    }
+
+    /* ---------------------------------------------------------------------
+       Wiring.
+       --------------------------------------------------------------------- */
+    $('pdfInput').addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        status(`正在打开 ${file.name}…`);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const pages = await usePdfSource({ data: bytes });
+        status(`PDF 已加载，共 ${pages} 页`);
+        if (current) {
+          viewPage = current.page;
+          await renderPage(current, viewPage);
+        }
+      } catch (error) { status(`PDF 打不开：${error.message}`); }
+    });
+
+    $('prev').addEventListener('click', async () => {
+      if (!current || !pdf) return;
+      const target = Math.max(1, (viewPage || current.page) - 1);
+      viewPage = target;
+      await renderPage(current, target);
+    });
+    $('next').addEventListener('click', async () => {
+      if (!current || !pdf) return;
+      const target = Math.min(pdf.numPages, (viewPage || current.page) + 1);
+      viewPage = target;
+      await renderPage(current, target);
+    });
+    window.addEventListener('resize', () => {
+      if (current && pdf) renderPage(current, viewPage || current.page);
+    });
+
+    try {
+      await readManifest();
+      await autoLoadPdf();
+    } catch (error) {
+      status(`${error.message}。请通过本地 HTTP 服务打开此页面。`);
+    }
+  </script>
+</body>
+</html>
