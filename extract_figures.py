@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -41,7 +42,7 @@ from backend.pdfdoc import (
     number_slug,
 )
 
-TOOL_VERSION = 1
+TOOL_VERSION = 2
 DEFAULT_ZOOM = 2.0
 MANIFEST_STEM = "manifest"
 TITLE_MAX = 80
@@ -342,7 +343,7 @@ class NameAllocator:
 # reading
 # --------------------------------------------------------------------------- #
 
-def _review_candidates(document):
+def _review_candidates(document, zoom):
     """Caption-looking lines the parser did not turn into a figure region.
 
     Rules are inherited from ``backend.pdfdoc``: same caption regex, same
@@ -386,6 +387,8 @@ def _review_candidates(document):
                 r"(?:[\-–—])?\s*(?:figure\s*)?supplement\s*([0-9]+)", line.text[:80], re.I)
             if supplement_match:
                 supplement = supplement_match.group(1)
+            page_size = [page.width, page.height]
+            page_raster_size = [max(1, math.ceil(value * zoom)) for value in page_size]
             entries.append({
                 "figure_id": None,
                 "figure_number": match.group(1),
@@ -398,6 +401,10 @@ def _review_candidates(document):
                 "status": "review_required",
                 "png": None,
                 "rect": None,
+                "page_size": [round(value, 2) for value in page_size],
+                "page_raster_size_px": page_raster_size,
+                "bbox_px": None,
+                "bbox_yolo": None,
                 "reason": (
                     "第 %d 页第 %d 行的文本符合图注样式，但其上方和下方都没有检出可归属的"
                     "图形区域（该页矢量绘图 %d 个、图像 %d 张），无法可靠确认裁剪范围；"
@@ -428,6 +435,43 @@ def _render(page, rect, target, zoom):
     if pixmap.width < 2 or pixmap.height < 2:
         raise RuntimeError("渲染结果尺寸过小（%dx%d）" % (pixmap.width, pixmap.height))
     pixmap.save(str(target))
+
+
+def _pixel_geometry(rect, page_size, zoom):
+    """Return full-page pixel dimensions and a clipped, YOLO-ready figure box.
+
+    PDF point coordinates use a top-left origin in this project. Raster pixels
+    are generated at ``zoom`` pixels per point; floor/ceil keeps every edge
+    touched by the PDF-space rectangle inside the integer pixel box.
+    """
+    page_width, page_height = page_size
+    raster_width = max(1, math.ceil(page_width * zoom))
+    raster_height = max(1, math.ceil(page_height * zoom))
+    x0, y0, x1, y1 = rect
+    left = max(0, min(raster_width, math.floor(x0 * zoom)))
+    top = max(0, min(raster_height, math.floor(y0 * zoom)))
+    right = max(left, min(raster_width, math.ceil(x1 * zoom)))
+    bottom = max(top, min(raster_height, math.ceil(y1 * zoom)))
+    width, height = right - left, bottom - top
+    if width <= 0 or height <= 0:
+        return [raster_width, raster_height], None, None
+    pixels = {
+        "x_min": left,
+        "y_min": top,
+        "x_max": right,
+        "y_max": bottom,
+        "width": width,
+        "height": height,
+    }
+    yolo = {
+        "class_id": 0,
+        "class_name": "figure",
+        "x_center": round((left + right) / (2 * raster_width), 8),
+        "y_center": round((top + bottom) / (2 * raster_height), 8),
+        "width": round(width / raster_width, 8),
+        "height": round(height / raster_height, 8),
+    }
+    return [raster_width, raster_height], pixels, yolo
 
 
 def _write_manifest(path, data):
@@ -468,6 +512,10 @@ def _run(pdf_path, output_dir, zoom):
             stem = figure_stem(figure, document)
             name = allocator.allocate(stem, ".png")
             target = output_dir / name
+            page_size = [document.page(figure.page).width,
+                         document.page(figure.page).height]
+            page_raster_size, bbox_px, bbox_yolo = _pixel_geometry(
+                figure.rect, page_size, zoom)
             entry = {
                 "figure_id": figure.id,
                 "figure_number": figure.number,
@@ -480,8 +528,10 @@ def _run(pdf_path, output_dir, zoom):
                 "status": "extracted",
                 "png": name,
                 "rect": [round(value, 2) for value in figure.rect],
-                "page_size": [round(document.page(figure.page).width, 2),
-                              round(document.page(figure.page).height, 2)],
+                "page_size": [round(value, 2) for value in page_size],
+                "page_raster_size_px": page_raster_size,
+                "bbox_px": bbox_px,
+                "bbox_yolo": bbox_yolo,
                 "reason": "",
             }
             try:
@@ -500,7 +550,7 @@ def _run(pdf_path, output_dir, zoom):
     finally:
         handle.close()
 
-    entries.extend(_review_candidates(document))
+    entries.extend(_review_candidates(document, zoom))
 
     extracted = sum(1 for entry in entries if entry["status"] == "extracted")
     review = sum(1 for entry in entries if entry["status"] == "review_required")
@@ -513,6 +563,10 @@ def _run(pdf_path, output_dir, zoom):
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "rect_space": "PDF 坐标点（pt），原点在页面左上角，页面未额外旋转",
         "zoom": zoom,
+        "pixel_bbox_space": (
+            "bbox_px 是按 zoom 渲染整页 PDF 后的 0-based 像素坐标，原点左上；"
+            "x_max/y_max 不包含在框内。bbox_yolo 按整页宽高归一化，字段顺序为中心 x、中心 y、宽、高。"
+        ),
         "counts": {
             "figures": len(entries),
             "extracted": extracted,

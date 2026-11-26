@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -128,6 +129,7 @@ def test_extracts_png_and_manifest(tmp_path, capsys):
     manifest_path = out / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["source_pdf"] == "paper.pdf"
+    assert manifest["version"] == 2
     assert manifest["counts"]["extracted"] == 1
     assert manifest["counts"]["review_required"] == 0
 
@@ -140,6 +142,20 @@ def test_extracts_png_and_manifest(tmp_path, capsys):
     assert entry["caption"].startswith("Figure 1. Accuracy")
     assert len(entry["rect"]) == 4
     assert entry["rect"][2] > entry["rect"][0] and entry["rect"][3] > entry["rect"][1]
+    assert entry["page_raster_size_px"] == [1190, 1684]
+    bbox = entry["bbox_px"]
+    assert bbox["x_min"] == math.floor(entry["rect"][0] * manifest["zoom"])
+    assert bbox["y_min"] == math.floor(entry["rect"][1] * manifest["zoom"])
+    assert bbox["x_max"] == math.ceil(entry["rect"][2] * manifest["zoom"])
+    assert bbox["y_max"] == math.ceil(entry["rect"][3] * manifest["zoom"])
+    assert bbox["width"] == bbox["x_max"] - bbox["x_min"]
+    assert bbox["height"] == bbox["y_max"] - bbox["y_min"]
+    yolo = entry["bbox_yolo"]
+    assert yolo["class_id"] == 0 and yolo["class_name"] == "figure"
+    assert 0 <= yolo["x_center"] <= 1 and 0 <= yolo["y_center"] <= 1
+    assert 0 < yolo["width"] <= 1 and 0 < yolo["height"] <= 1
+    assert yolo["x_center"] == round((bbox["x_min"] + bbox["x_max"]) / (2 * 1190), 8)
+    assert yolo["y_center"] == round((bbox["y_min"] + bbox["y_max"]) / (2 * 1684), 8)
     assert pngs[0] in capsys.readouterr().out
 
 
@@ -156,6 +172,8 @@ def test_unlocated_caption_is_review_required(tmp_path, capsys):
     assert entry["status"] == "review_required"
     assert entry["png"] is None
     assert entry["rect"] is None
+    assert entry["bbox_px"] is None
+    assert entry["bbox_yolo"] is None
     assert entry["figure_number"] == "4"
     assert entry["caption"].startswith("Figure 4.")
     assert entry["reason"]
