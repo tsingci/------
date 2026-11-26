@@ -47,17 +47,23 @@ try:  # optional: only sub-figure splitting needs a pixel profile
 except Exception:  # pragma: no cover - the parent extraction works without it
     np = None
 
+from backend import figure_ai_fallback
 from backend.panels import build_panels
 
 from backend.pdfdoc import (
     CAPTION_RE,
     TABLE_CAPTION_RE,
+    _LOW_CONFIDENCE,
     _looks_like_caption,
     load_document,
     number_slug,
 )
 
 TOOL_VERSION = 3
+#: Bumped separately: the on-disk manifest keeps its old ``version`` so the
+#: legacy viewer / ``--enrich-existing`` stay compatible, while the new
+#: location/export fields are advertised by ``schema_extension``.
+SCHEMA_EXTENSION = 4
 DEFAULT_ZOOM = 2.0
 MANIFEST_STEM = "manifest"
 TITLE_MAX = 80
@@ -446,6 +452,17 @@ def _review_candidates(document, zoom):
                 "page_raster_size_px": page_raster_size,
                 "bbox_px": None,
                 "bbox_yolo": None,
+                "layout_type": "unknown",
+                "column": "full",
+                "confidence": 0.0,
+                "candidates": [],
+                "confirmation": "manual_review_required",
+                "review_reason": "未检出可归属的图形区域",
+                "review_source": "none",
+                "export_method": "render",
+                "embedded_image": None,
+                "image_blocks": [],
+                "caption_form_review": "",
                 "reason": (
                     "第 %d 页第 %d 行的文本符合图注样式，但其上方和下方都没有检出可归属的"
                     "图形区域（该页矢量绘图 %d 个、图像 %d 张），无法可靠确认裁剪范围；"
@@ -1083,6 +1100,89 @@ def _render(page, rect, target, zoom):
     return [pixmap.width, pixmap.height]
 
 
+def _save_embedded_image(document, xref, target):
+    """Export one embedded PDF image object straight to PNG.
+
+    ``backend.pdfdoc._embedded_export`` has already established that this single
+    object is the whole figure and that no vector/text overlay sits inside the
+    figure box, so the raw pixels need no re-rendering.  CMYK / masked images
+    are converted to RGB before saving (PNG cannot store CMYK).
+    """
+    pixmap = pymupdf.Pixmap(document, xref)
+    if pixmap.colorspace is not None and pixmap.colorspace.n > 3:
+        pixmap = pymupdf.Pixmap(pymupdf.csRGB, pixmap)
+    if pixmap.alpha:
+        pixmap = pymupdf.Pixmap(pymupdf.csRGB, pixmap)
+    if pixmap.width < 2 or pixmap.height < 2:
+        raise RuntimeError("内嵌图片像素尺寸过小（%dx%d）" % (pixmap.width, pixmap.height))
+    pixmap.save(str(target))
+    return [pixmap.width, pixmap.height]
+
+
+def _export_method(figure):
+    """Whether the confirmed figure may bypass page rendering.
+
+    Only a *confirmed* figure whose box is exactly one overlay-free embedded
+    image is exported from the image object.  Anything else (multiple blocks,
+    vector art, text/arrow overlays, low confidence) is rendered from the PDF
+    region so axes, legends and arrows are never lost.
+    """
+    if (figure.export_method == "embedded_image"
+            and figure.embedded_image
+            and figure.confirmation == "program_confirmed"):
+        return "embedded_image"
+    return "render"
+
+
+def _location_fields(figure):
+    """New manifest fields describing *how* a figure was located and exported."""
+    return {
+        "layout_type": figure.layout_type,
+        "column": figure.column,
+        "confidence": round(float(figure.confidence), 4),
+        "candidates": figure.candidates,
+        "confirmation": figure.confirmation,
+        "review_reason": figure.review_reason,
+        "review_source": "none" if figure.confirmation == "program_confirmed" else "pending",
+        "export_method": "render",          # decided after any AI review
+        "embedded_image": None,
+        "image_blocks": [],
+        "caption_form_review": figure.caption_form_review,
+    }
+
+
+def _ai_review_entry(figure, cropped_png, document):
+    """Offer one low-confidence entry to the optional local AI hook.
+
+    The hook is off by default and never calls a network.  When a provider does
+    return a suggestion, only a *candidate selection* is accepted (never a free
+    box invented by the model), and only if the caller re-validates it.  A
+    missing/broken provider leaves the entry as 待复核.
+    """
+    context = {
+        "page": figure.page,
+        "figure_number": figure.number,
+        "caption": figure.caption,
+        "column": figure.column,
+        "rect": [round(v, 2) for v in figure.rect],
+    }
+    candidates = [dict(candidate) for candidate in figure.candidates]
+    result = figure_ai_fallback.review(str(cropped_png) if cropped_png else None,
+                                       candidates, context)
+    accepted = False
+    index = result.get("selected_candidate")
+    if result.get("status") == "ok" and isinstance(index, int):
+        if 0 <= index < len(candidates):
+            accepted = True
+    return {
+        "review_source": result.get("provider") or "none",
+        "review_status": result.get("status") or "unavailable",
+        "review_result": result,
+        "ai_selected_candidate": index if accepted else None,
+        "ai_verified": accepted,
+    }
+
+
 def _pixel_geometry(rect, page_size, zoom):
     """Return full-page pixel dimensions and a clipped, YOLO-ready figure box.
 
@@ -1164,6 +1264,12 @@ def _panel_entry(panel, parent, parent_name, document, allocator, zoom, page):
         "bbox_yolo": bbox_yolo,
         "png_size_px": None,
         "reason": "",
+        "export_method": "render",
+        "embedded_image": None,
+        "confidence": getattr(parent, "confidence", 1.0),
+        "confirmation": getattr(parent, "confirmation", "program_confirmed"),
+        "layout_type": getattr(parent, "layout_type", "single-column"),
+        "column": getattr(parent, "column", "full"),
     }
     try:
         entry["png_size_px"] = _render(page, panel.rect, target, zoom)
@@ -1237,12 +1343,36 @@ def _run(pdf_path, output_dir, zoom):
                 "panel_status": "review_required",
                 "panel_reason": "尚未执行子图切分。",
             }
+            entry.update(_location_fields(figure))
+            # The embedded image blocks that form this figure (whole-figure
+            # provenance), taken from the highest-scoring candidate.
+            chosen = max(figure.candidates, key=lambda c: c.get("score", 0)) \
+                if figure.candidates else None
+            entry["image_blocks"] = [list(block) for block in
+                                     (chosen or {}).get("image_blocks", [])]
+
+            low_score = (figure.confirmation != "program_confirmed"
+                         or figure.confidence < _LOW_CONFIDENCE)
+            method = _export_method(figure) if not low_score else "render"
+            entry["export_method"] = method
+            if method == "embedded_image":
+                entry["embedded_image"] = figure.embedded_image
             page = handle.load_page(figure.page - 1)
             try:
-                entry["png_size_px"] = _render(page, figure.rect, target, zoom)
+                if method == "embedded_image":
+                    entry["png_size_px"] = _save_embedded_image(
+                        handle, figure.embedded_image["xref"], target)
+                    entry["export_note"] = (
+                        "单个内嵌 PDF 图片直出（xref %s，原始 %d×%d 像素）；"
+                        "右侧定位框仍按 PDF 页面坐标绘制。"
+                        % (figure.embedded_image["xref"],
+                           figure.embedded_image["width"], figure.embedded_image["height"]))
+                else:
+                    entry["png_size_px"] = _render(page, figure.rect, target, zoom)
+                    entry["export_note"] = "按确认的 PDF 区域渲染，保留轴标签、图例与叠层元素。"
             except Exception as exc:
-                entry.update(status="failed", png=None,
-                             reason="渲染失败：%s（%s）" % (exc, type(exc).__name__))
+                entry.update(status="failed", png=None, export_method="render",
+                             reason="导出失败：%s（%s）" % (exc, type(exc).__name__))
                 failed.append(figure.id)
                 if target.exists():
                     # only a file this run just created, never a pre-existing one
@@ -1250,6 +1380,24 @@ def _run(pdf_path, output_dir, zoom):
                         target.unlink()
                     except OSError:
                         pass
+            if low_score and entry["status"] == "extracted":
+                review = _ai_review_entry(figure, target, document)
+                entry.update(review_source=review["review_source"],
+                             review_status=review["review_status"],
+                             review_result=review["review_result"],
+                             ai_selected_candidate=review["ai_selected_candidate"])
+                if review["ai_verified"]:
+                    entry["confirmation"] = "ai_suggested_verified"
+                    entry["reason"] = (
+                        "低置信度条目经 AI 候选选择并复验通过：%s"
+                        % (review["review_result"].get("reason") or "选中候选 %s" % review["ai_selected_candidate"]))
+                else:
+                    entry["status"] = "review_required"
+                    entry["reason"] = (
+                        (figure.review_reason or "候选证据不足，未自动确认图框归属。")
+                        + " " + (review["review_result"].get("reason") or "AI 复核未提供可信建议。"))
+            elif figure.review_reason:
+                entry["reason"] = figure.review_reason
             entries.append(entry)
             if entry["status"] != "extracted":
                 # no parent image means nothing to cut panels from
@@ -1281,6 +1429,7 @@ def _run(pdf_path, output_dir, zoom):
     manifest = {
         "tool": "extract_figures",
         "version": TOOL_VERSION,
+        "schema_extension": SCHEMA_EXTENSION,
         "source_pdf": pdf_path.name,
         "source_pdf_sha256": source_sha,
         "page_count": document.page_count,
@@ -1295,6 +1444,12 @@ def _run(pdf_path, output_dir, zoom):
             "父图条目含 png/rect/bbox_px/bbox_yolo 与 panel_status/panel_reason/"
             "panel_children（子图 figure_id 列表）；子图条目额外含 parent_id、parent_png、"
             "panel_letter、letter_rect、letter_source、png_size_px，rect 为子图自身的 PDF 矩形。"
+            "新增（兼容旧结构、旧字段一律保留）：layout_type/column 记录版面与图注栏归属；"
+            "candidates 为该图所有候选框及分数与理由；confidence 为规则置信度；"
+            "confirmation 为 program_confirmed / ai_suggested_verified / manual_review_required；"
+            "export_method 为 embedded_image（单个无外叠元素的内嵌图直出）或 render（按 PDF 区域渲染）；"
+            "embedded_image 记录 xref/原始像素尺寸/页面矩形；image_blocks 为合并后的内嵌图片块；"
+            "review_source / review_reason / review_status 记录复核来源与原因。"
             "counts.figures 只计父图/独立图注，counts.panels 只计子图；"
             "counts.extracted / review_required / failed 计全部条目（含子图）。"
         ),
@@ -1341,8 +1496,14 @@ def _run(pdf_path, output_dir, zoom):
                 print("            未切分子图（%s）：%s"
                       % (entry["panel_status"], entry["panel_reason"]))
         elif entry["status"] == "review_required":
-            print("  [待复核]  图 %s%s  第 %d 页  未定位图形区域"
-                  % (entry["figure_number"], entry["subfigure"] or "", entry["page"]))
+            if entry.get("png"):
+                print("  [待复核]  图 %s%s  第 %d 页  %s（%s）"
+                      % (entry["figure_number"], entry["subfigure"] or "",
+                         entry["page"], entry["png"],
+                         entry.get("review_reason") or entry.get("reason") or "需人工确认"))
+            else:
+                print("  [待复核]  图 %s%s  第 %d 页  未定位图形区域"
+                      % (entry["figure_number"], entry["subfigure"] or "", entry["page"]))
         else:
             print("  [失败]    图 %s  第 %d 页  %s"
                   % (entry["figure_number"], entry["page"], entry["reason"]))

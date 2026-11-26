@@ -11,10 +11,21 @@
     header { display:flex; align-items:center; gap:14px; padding:10px 18px; background:#fff; border-bottom:1px solid #dce3ee; flex-wrap:wrap; }
     h1 { margin:0; font-size:17px; }
     #status { color:#65728a; }
+    #dirBar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-left:auto; }
+    #dirBar label { font-size:12px; color:#65728a; }
+    #dirSelect { font:inherit; font-size:12px; max-width:340px; padding:4px 6px; border:1px solid #ccd6e5; border-radius:6px; background:#fff; color:#284a82; }
+    #dirInput { font:inherit; font-size:12px; width:190px; padding:4px 6px; border:1px solid #ccd6e5; border-radius:6px; }
+    #loadDir { font-size:12px; }
     .layout { min-height:0; display:grid; grid-template-columns:minmax(300px, 34%) 1fr; gap:12px; padding:12px; }
     aside, main { min-height:0; background:#fff; border:1px solid #dce3ee; border-radius:10px; overflow:hidden; }
     aside { display:flex; flex-direction:column; }
-    .hint { padding:10px 12px; color:#66748b; border-bottom:1px solid #e7ebf2; }
+    .hint { padding:10px 12px; color:#66748b; border-bottom:1px solid #e7ebf2; font-size:12px; }
+    #banner { display:none; gap:10px; padding:9px 12px; margin:8px; border-radius:8px;
+              background:#fff7e8; border:1px solid #f0d9a8; color:#7a5110; font-size:12px; }
+    #banner.show { display:block; }
+    #banner strong { display:block; margin-bottom:3px; }
+    #banner .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+    #banner button { flex:none; }
     #figures { overflow:auto; padding:8px; }
     .group { border:1px solid #e3e9f2; border-radius:9px; margin:0 0 10px; background:#fbfcfe; }
     .parent { width:100%; text-align:left; display:grid; grid-template-columns:104px 1fr; gap:10px; padding:8px; border:0; border-radius:8px; background:transparent; color:inherit; cursor:pointer; }
@@ -25,7 +36,7 @@
     .child img { width:72px; height:54px; object-fit:contain; background:#f2f4f7; border-radius:4px; }
     .item img { width:104px; height:78px; object-fit:contain; background:#f2f4f7; border-radius:4px; }
     .title { font-weight:650; }
-    .meta { color:#65728a; margin-top:3px; font-size:12px; }
+    .meta { color:#65728a; margin-top:3px; font-size:12px; display:block; }
     .badge { display:inline-block; font-size:11px; padding:0 6px; border-radius:9px; background:#eef2f8; color:#4d5f7a; margin-left:6px; }
     .badge.split { background:#e6f5ec; color:#1d6b3a; }
     .badge.warn { background:#fdf0d9; color:#8a5a12; }
@@ -36,13 +47,26 @@
     button, .file-label { font:inherit; color:#284a82; background:#f7f9fc; border:1px solid #ccd6e5; border-radius:6px; padding:5px 9px; cursor:pointer; }
     button:disabled { opacity:.45; cursor:default; }
     #pageInfo { margin-right:auto; color:#44536c; }
+    #pdfNotice { width:100%; font-size:12px; color:#7a5110; overflow-wrap:anywhere; }
     #coords { width:100%; overflow-wrap:anywhere; color:#58657a; font:11px/1.45 Consolas, monospace; white-space:pre-wrap; }
     #pdfInput { display:none; }
+    #dirBar input, #dirBar select, #dirBar button { font:inherit; font-size:12px; }
+    #dirInput { font:inherit; font-size:12px; width:190px; padding:4px 6px; border:1px solid #ccd6e5; border-radius:6px; }
     #scroller { min-height:0; flex:1; overflow:auto; padding:16px; display:flex; justify-content:center; align-items:flex-start; background:#e9edf4; }
     #stage { position:relative; }
     #pageCanvas { display:block; background:white; box-shadow:0 2px 12px #33415530; }
     #overlay { position:absolute; left:0; top:0; pointer-events:none; }
     #empty { margin:auto; max-width:500px; color:#64748b; text-align:center; padding:30px; }
+    .detail { padding:8px 10px; border-bottom:1px solid #e7ebf2; background:#f8fafd; font-size:12px; color:#44536c; }
+    .detail h2 { margin:0 0 4px; font-size:13px; }
+    .detail .row { margin-top:3px; }
+    .detail code { font:11px Consolas, monospace; overflow-wrap:anywhere; }
+    .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:9px;
+            background:#f0f3f9; color:#4d5f7a; margin:2px 4px 0 0; border:1px solid #e0e7f1; }
+    .chip.good { background:#e6f5ec; color:#1d6b3a; border-color:#c8e9d5; }
+    .chip.warn { background:#fdf0d9; color:#8a5a12; border-color:#f0d6a8; }
+    .chip.bad { background:#fdeaea; color:#a12b2b; border-color:#f0c4c4; }
+    .chip.muted { background:#f4f6fa; color:#6a7890; }
     @media(max-width:760px) { body {height:auto; min-height:100vh;} .layout {grid-template-columns:1fr; grid-template-rows:46vh 54vh;} }
   </style>
 </head>
@@ -50,10 +74,24 @@
   <header>
     <h1>图表与 PDF 位置核对</h1>
     <span id="status">正在读取 manifest.json…</span>
+    <span id="dirBar">
+      <label for="dirSelect">输出目录</label>
+      <select id="dirSelect" title="选择任意含 manifest.json 的输出目录"><option value="">加载中…</option></select>
+      <label for="dirInput">或输入</label>
+      <input id="dirInput" type="text" placeholder="outputs/新论文演示" list="dirOptions">
+      <datalist id="dirOptions"></datalist>
+      <button id="loadDir" type="button">加载</button>
+    </span>
   </header>
   <div class="layout">
     <aside>
-      <div class="hint">左侧按“整图 → 子图”分层。选整图时橙框只覆盖父图范围；选子图时橙框只覆盖该子图范围。框与坐标都来自 manifest。</div>
+      <div class="hint">左侧按“整图 → 子图”分层。选整图时橙框只覆盖父图范围；选子图时橙框只覆盖该子图范围，并额外以蓝虚线显示父图范围。框与坐标都来自 manifest。</div>
+      <div id="banner" role="status">
+        <strong id="bannerTitle"></strong>
+        <span id="bannerText"></span>
+        <span class="actions" id="bannerActions"></span>
+      </div>
+      <div id="detail" class="detail" hidden></div>
       <div id="figures"></div>
     </aside>
     <main>
@@ -61,6 +99,7 @@
         <span id="pageInfo">尚未加载 PDF</span>
         <button id="prev" disabled>上一页</button><button id="next" disabled>下一页</button>
         <label class="file-label" for="pdfInput">选择原 PDF</label><input id="pdfInput" type="file" accept="application/pdf,.pdf">
+        <span id="pdfNotice"></span>
         <span id="coords"></span>
       </div>
       <div id="scroller">
@@ -84,112 +123,288 @@
     const pageCtx = pageCanvas.getContext('2d');
     const overlay = $('overlay');
     const overlayCtx = overlay.getContext('2d');
+
+    /* ------------------------------------------------------------------
+       State.
+       ------------------------------------------------------------------ */
     let manifest = null, pdf = null, current = null, renderToken = 0;
     let lastAutoLoadError = '';
     let viewPage = 1;
+    let activeDir = '';          // project-root relative, e.g. outputs/新论文演示
+    let manifestUrl = '';        // root-relative URL, e.g. /outputs/.../manifest.json
+    let activePdf = null;        // { rel, name, sha256, verified, source }
+    let pdfCheck = null;         // { level, text } verification result
+    let dirList = [];
+    let renderTask = null;
 
     const status = (text) => { $('status').textContent = text; };
     const fmt = (value) => (typeof value === 'number' ? value.toFixed(2) : String(value));
+    const cleanPath = (value) => String(value || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const rootUrl = (rel) => '/' + cleanPath(rel).split('/').map(encodeURIComponent).join('/');
+    const basename = (value) => cleanPath(value).split('/').pop() || '';
+    const normName = (value) => basename(value).toLowerCase();
+
+    function currentDirFromLocation() {
+      const fromQuery = new URLSearchParams(location.search).get('dir');
+      if (fromQuery) return cleanPath(fromQuery);
+      // /extracted/index.html  → default: the viewer folder itself
+      const parts = location.pathname.split('/').filter(Boolean);
+      parts.pop();
+      return parts.join('/');
+    }
 
     /* ---------------------------------------------------------------------
-       Manifest access.  Old manifests only carry parent figures; they still
-       work because every field read here is optional except png/page.
+       Manifest access.  Fields are optional: new manifests may add export
+       source / confidence / review fields, old manifests only carry parents.
        --------------------------------------------------------------------- */
     function allEntries() {
       return (manifest && Array.isArray(manifest.figures)) ? manifest.figures : [];
     }
-
-    function isChild(entry) { return Boolean(entry && entry.parent_id); }
-
+    function isChild(entry) {
+      return Boolean(entry && (entry.parent_id || entry.parent_png || entry.panel_letter));
+    }
     function parentsWithChildren() {
       const entries = allEntries();
       const children = new Map();
       for (const entry of entries) {
         if (!isChild(entry)) continue;
-        if (!children.has(entry.parent_id)) children.set(entry.parent_id, []);
-        children.get(entry.parent_id).push(entry);
+        const key = entry.parent_id || entry.parent_png;
+        if (!children.has(key)) children.set(key, []);
+        children.get(key).push(entry);
       }
       return { entries, children };
     }
-
     function childrenOf(entry) {
       const { children } = parentsWithChildren();
       const byId = children.get(entry.figure_id) || [];
-      // a manifest may point at children by id list only (older/partial files)
       const listed = new Set(entry.panel_children || []);
-      const picked = byId.filter((child) => !listed.size || listed.has(child.figure_id));
+      const picked = byId.filter((child) => !listed.size || listed.has(child.figure_id)
+                                           || listed.has(child.png));
       return picked.sort((a, b) => (a.panel_letter || '').localeCompare(b.panel_letter || ''));
     }
-
+    function parentOf(entry) {
+      if (!isChild(entry)) return null;
+      return allEntries().find((item) => item.figure_id === entry.parent_id
+                                      || item.png === entry.parent_png) || null;
+    }
     function labelOf(entry) {
-      if (isChild(entry)) return `图 ${entry.figure_number} (${entry.panel_letter})`;
+      if (isChild(entry)) return `图 ${entry.figure_number} (${entry.panel_letter || '子图'})`;
       const sub = entry.subfigure ? entry.subfigure.toUpperCase() : '';
       const supp = entry.supplement ? ` -supplement ${entry.supplement}` : '';
       return `图 ${entry.figure_number}${sub}${supp}`;
+    }
+    function captionOf(entry) {
+      if (entry.caption_title) return entry.caption_title;
+      if (isChild(entry)) {
+        const parent = parentOf(entry);
+        if (parent && parent.caption_title) return parent.caption_title;
+      }
+      return entry.caption || '';
+    }
+    function expectedSha() {
+      const value = (manifest && (manifest.source_pdf_sha256 || manifest.pdf_sha256
+                    || manifest.source_sha256
+                    || (manifest.source && manifest.source.sha256))) || '';
+      return String(value).toLowerCase();
+    }
+    function sourcePdfName() {
+      const value = (manifest && (manifest.source_pdf || manifest.source_pdf_path
+                    || (manifest.source && (manifest.source.path || manifest.source.name)))) || '';
+      return value;  // may be a relative path; basename() used where needed
+    }
+
+    /* ---------------------------------------------------------------------
+       New manifest metadata: export source, confidence, review status.
+       Many aliases are accepted because the extractor is being extended in
+       parallel; unknown values are shown verbatim instead of being dropped.
+       --------------------------------------------------------------------- */
+    function pickField(entry, names) {
+      for (const name of names) {
+        const value = entry[name];
+        if (value !== undefined && value !== null && value !== '') return value;
+      }
+      return null;
+    }
+    function shortText(value, max = 160) {
+      const text = (typeof value === 'string') ? value : JSON.stringify(value);
+      if (!text || text === '""' || text === '{}') return '';
+      return text.length > max ? text.slice(0, max) + '…' : text;
+    }
+    const EXPORT_LABELS = {
+      'render': '按框渲染原 PDF 页面', 'page_render': '按框渲染原 PDF 页面',
+      'page-render': '按框渲染原 PDF 页面', 'raster': '按框渲染原 PDF 页面',
+      'page': '按框渲染原 PDF 页面', 'page_clip': '按框渲染原 PDF 页面',
+      'page-clip': '按框渲染原 PDF 页面', 'clip': '按框渲染原 PDF 页面',
+      'rendered': '按框渲染原 PDF 页面', 'pymupdf': '按框渲染原 PDF 页面',
+      'embedded': '直接取出内嵌图片对象', 'embedded_image': '直接取出内嵌图片对象',
+      'embedded-image': '直接取出内嵌图片对象', 'image': '直接取出内嵌图片对象',
+      'xref': '直接取出内嵌图片对象', 'native': '直接取出内嵌图片对象',
+      'image_object': '直接取出内嵌图片对象', 'pdf_image': '直接取出内嵌图片对象',
+      'extracted': '直接取出内嵌图片对象', 'embedded_object': '直接取出内嵌图片对象',
+      'ai': 'AI 建议框', 'ai_suggestion': 'AI 建议框', 'manual': '人工指定框',
+    };
+    function exportLabel(value) {
+      const key = String(value).toLowerCase();
+      return EXPORT_LABELS[key] || String(value);
+    }
+    const REVIEW_LABELS = {
+      'program': '程序确认', 'program_confirmed': '程序确认',
+      'code': '程序确认', 'rule': '程序确认', 'confirmed': '程序确认',
+      'auto': '程序确认', 'auto_confirmed': '程序确认', 'pass': '程序确认',
+      'ai': 'AI 建议且程序复验通过', 'ai_verified': 'AI 建议且程序复验通过',
+      'ai_suggestion': 'AI 建议且程序复验通过', 'ai_passed': 'AI 建议且程序复验通过',
+      'ai_confirmed': 'AI 建议且程序复验通过',
+      'review_required': '待人工复核', 'review': '待人工复核', 'pending': '待人工复核',
+      'manual': '待人工复核', 'unverified': '待人工复核', 'failed': '失败/未确认',
+      'human': '待人工复核', 'needs_review': '待人工复核',
+    };
+    function reviewLabel(value) {
+      const key = String(value).toLowerCase();
+      return REVIEW_LABELS[key] || String(value);
+    }
+    function confidenceText(value) {
+      if (value === null || value === undefined || value === '') return null;
+      if (typeof value === 'number') {
+        return (value <= 1 ? (value * 100).toFixed(0) + '%' : value.toFixed(1));
+      }
+      if (Array.isArray(value)) {
+        return value.map((item) => confidenceText(item)).filter(Boolean).join('、')
+               || shortText(value, 80);
+      }
+      if (typeof value === 'object') {
+        const score = pickField(value, ['score', 'value', 'confidence']);
+        const reason = pickField(value, [
+          'reason', 'reasons', 'note', 'notes', 'evidence', 'detail', 'details',
+        ]);
+        const parts = [];
+        if (score !== null) parts.push(confidenceText(score));
+        if (reason !== null) {
+          const text = Array.isArray(reason)
+            ? reason.map((item) => confidenceText(item)).filter(Boolean).join('、')
+            : confidenceText(reason);
+          if (text) parts.push(text);
+        }
+        return parts.join(' · ') || shortText(value, 80);
+      }
+      return String(value);
+    }
+    function metaOf(entry) {
+      const exportSource = pickField(entry, [
+        'export_source', 'export_method', 'export_mode', 'export_type',
+        'export_origin', 'export', 'source', 'origin',
+        'image_source', 'png_source', 'render_source', 'export_from',
+        'source_type', 'render_mode', 'image_origin',
+      ]);
+      const confidence = pickField(entry, [
+        'confidence', 'confidence_score', 'score', 'locate_confidence',
+        'detection_confidence', 'figure_confidence', 'certainty',
+      ]);
+      const confidenceReason = pickField(entry, [
+        'confidence_reason', 'confidence_reasons', 'score_reason', 'score_reasons',
+        'score_evidence', 'evidence', 'reason', 'reasons',
+      ]);
+      const review = pickField(entry, [
+        'review_status', 'review_state', 'review_source', 'review', 'verification',
+        'verify_status', 'verified_by', 'confirmed_by', 'confirmation',
+        'review_result', 'confirm_status',
+      ]);
+      const reviewReason = pickField(entry, [
+        'review_reason', 'review_note', 'review_notes', 'verification_reason',
+        'failure_reason', 'panel_reason', 'reason',
+      ]);
+      const layout = pickField(entry, ['layout', 'page_layout', 'column_layout']);
+      // Fall back to status / panel_status when no explicit review field exists.
+      let reviewValue = review;
+      let reviewFallback = false;
+      if (reviewValue === null) {
+        reviewFallback = true;
+        if (entry.status === 'review_required') reviewValue = 'review_required';
+        else if (entry.panel_status === 'review_required') reviewValue = 'review_required';
+        else if (entry.status === 'failed') reviewValue = 'failed';
+        else if (entry.status === 'extracted') reviewValue = 'program';
+      }
+      return { exportSource, confidence, confidenceReason, review: reviewValue,
+               reviewReason, reviewFallback, layout };
     }
 
     /* ---------------------------------------------------------------------
        PDF-space box for an entry.
 
-       `rect` in the manifest is PyMuPDF's top-left origin convention.  PDF.js
-       viewports use the PDF's bottom-left origin, and older pdf.js builds
-       exposed `viewport.convertToViewportRectangle` for the flip -- that helper
-       is not available in every version, so the mapping is done on page
-       proportions instead: both `rect` and `bbox_px` share the top-left origin,
-       so "point / page size * viewport size" is correct without any flip and is
-       independent of the render zoom.  bbox_px is preferred when present.
+       manifest.rect is PyMuPDF's TOP-LEFT origin (x0,y0,x1,y1 in PDF pt).
+       pdf.js viewports use the PDF's native bottom-left origin, so the two
+       y values are flipped about the page height before being mapped with
+       viewport.convertToViewportPoint().  That helper applies exactly the
+       same transform pdf.js used to render the page, so boxes stay aligned
+       at any zoom, window size, page rotation or CropBox.  bbox_px carries
+       the same geometry in top-left page-raster pixels and is used as a
+       cross-check / fallback.
        --------------------------------------------------------------------- */
-    function pageSizeOf(entry, pageView) {
-      if (Array.isArray(entry.page_size) && entry.page_size.length === 2
-          && entry.page_size[0] > 0 && entry.page_size[1] > 0) {
-        return entry.page_size;
+    function effectivePageHeight(entry, page) {
+      const size = entry && Array.isArray(entry.page_size) && entry.page_size.length === 2
+        ? entry.page_size : null;
+      if (size && size[1] > 0) return size[1];
+      if (page) {
+        const view = page.view || [];
+        if (view.length === 4) return Math.abs(view[3] - view[1]);
       }
-      return [pageView.width, pageView.height];
+      return null;
     }
-
-    function boxInViewport(entry, viewport, pageView) {
-      const rasterSize = entry.page_raster_size_px;
-      const bbox = entry.bbox_px;
-      if (bbox && Array.isArray(rasterSize) && rasterSize.length === 2
-          && rasterSize[0] > 0 && rasterSize[1] > 0) {
-        const sx = viewport.width / rasterSize[0];
-        const sy = viewport.height / rasterSize[1];
-        return {
-          x: bbox.x_min * sx,
-          y: bbox.y_min * sy,
-          w: Math.max(1, bbox.width * sx),
-          h: Math.max(1, bbox.height * sy),
-          source: 'bbox_px',
-        };
+    function boxInViewport(entry, viewport, page) {
+      const bbox = entry && entry.bbox_px;
+      const raster = entry && entry.page_raster_size_px;
+      if (Array.isArray(raster) && raster.length === 2 && raster[0] > 0 && raster[1] > 0
+          && bbox && typeof bbox === 'object') {
+        const x0 = Number(bbox.x_min ?? bbox[0]);
+        const y0 = Number(bbox.y_min ?? bbox[1]);
+        const x1 = Number(bbox.x_max ?? bbox[2]);
+        const y1 = Number(bbox.y_max ?? bbox[3]);
+        if ([x0, y0, x1, y1].every(Number.isFinite)) {
+          const sx = (viewport.width / raster[0]);
+          const sy = (viewport.height / raster[1]);
+          return { x: x0 * sx, y: y0 * sy,
+                   w: Math.max(1, (x1 - x0) * sx), h: Math.max(1, (y1 - y0) * sy),
+                   source: 'bbox_px' };
+        }
       }
-      const rect = entry.rect;
-      if (Array.isArray(rect) && rect.length === 4) {
-        const pageSize = pageSizeOf(entry, pageView);
-        const sx = viewport.width / pageSize[0];
-        const sy = viewport.height / pageSize[1];
-        return {
-          x: rect[0] * sx,
-          y: rect[1] * sy,
-          w: Math.max(1, (rect[2] - rect[0]) * sx),
-          h: Math.max(1, (rect[3] - rect[1]) * sy),
-          source: 'rect',
-        };
+      const rect = entry && entry.rect;
+      const pageHeight = effectivePageHeight(entry, page);
+      const coordinateSpace = String((manifest && (manifest.rect_space || manifest.coordinate_space)) || '').toLowerCase();
+      // Future manifests may already record PDF.js-style bottom-left rects.
+      // Honour that explicitly; default remains the existing top-left PyMuPDF
+      // convention described in every current manifest.
+      const alreadyFlipped = /bottom|pdf\.js|左下|原生/.test(coordinateSpace)
+                             && !/左上|top-left|top_left/.test(coordinateSpace);
+      if (Array.isArray(rect) && rect.length === 4 && pageHeight > 0) {
+        const [x0, y0, x1, y1] = rect.map(Number);
+        if ([x0, y0, x1, y1].every(Number.isFinite)) {
+          // top-left manifest rect → PDF bottom-left coordinates
+          const py0 = alreadyFlipped ? y0 : pageHeight - y0;
+          const py1 = alreadyFlipped ? y1 : pageHeight - y1;
+          const topLeft = viewport.convertToViewportPoint(x0, py0);
+          const bottomRight = viewport.convertToViewportPoint(x1, py1);
+          return {
+            x: Math.min(topLeft[0], bottomRight[0]),
+            y: Math.min(topLeft[1], bottomRight[1]),
+            w: Math.max(1, Math.abs(bottomRight[0] - topLeft[0])),
+            h: Math.max(1, Math.abs(bottomRight[1] - topLeft[1])),
+            source: 'rect',
+          };
+        }
       }
       return null;
     }
 
     /* ---------------------------------------------------------------------
-       Left panel: parent figure + its children, two levels.
+       Left panel: parent figure + its children, two levels + metadata.
        --------------------------------------------------------------------- */
     function thumbnail(entry) {
       const image = document.createElement('img');
       image.alt = '';
       image.loading = 'lazy';
-      if (entry.png) image.src = entry.png;
+      if (entry.png) image.src = rootUrl(activeDir + '/' + entry.png);
       else image.style.visibility = 'hidden';
       return image;
     }
-
     function badge(entry) {
       const span = document.createElement('span');
       const state = entry.panel_status || (isChild(entry) ? 'split' : 'none');
@@ -199,16 +414,12 @@
         : state === 'split' ? '已切分子图' : state === 'review_required' ? '子图待复核' : '整图';
       return span;
     }
-
-    function captionOf(entry) {
-      if (entry.caption_title) return entry.caption_title;
-      if (isChild(entry)) {
-        const parent = allEntries().find((item) => item.figure_id === entry.parent_id);
-        if (parent && parent.caption_title) return parent.caption_title;
-      }
-      return entry.caption || '';
+    function chip(text, kind = '') {
+      const span = document.createElement('span');
+      span.className = 'chip ' + kind;
+      span.textContent = text;
+      return span;
     }
-
     function buildRow(entry, className, onSelect) {
       const button = document.createElement('button');
       button.className = className;
@@ -223,18 +434,62 @@
       const raster = entry.png_size_px ? ` · PNG ${entry.png_size_px[0]}×${entry.png_size_px[1]}px` : '';
       meta.textContent = `PDF 第 ${entry.page} 页 · ${entry.status}${raster}`;
       copy.append(title, meta);
+
+      const chips = document.createElement('span');
+      chips.className = 'meta';
+      const info = metaOf(entry);
+      if (info.exportSource !== null) chips.append(chip('导出：' + exportLabel(info.exportSource)));
+      const conf = confidenceText(info.confidence);
+      if (conf) chips.append(chip('置信度：' + conf));
+      if (info.confidenceReason) {
+        chips.append(chip('依据：' + shortText(info.confidenceReason, 70), 'muted'));
+      }
+      if (info.review !== null) {
+        const kind = /review|pending|manual|unverified|failed/i.test(String(info.review)) ? 'warn' : 'good';
+        chips.append(chip('复核：' + reviewLabel(info.review) + (info.reviewFallback ? '（由状态推断）' : ''), kind));
+      }
+      if (info.layout) chips.append(chip('版面：' + info.layout, 'muted'));
+      if (chips.childNodes.length) copy.append(chips);
       button.append(copy);
       button.addEventListener('click', () => onSelect(entry, button));
       return button;
     }
-
     function note(text) {
       const div = document.createElement('div');
       div.className = 'empty-note';
       div.textContent = text;
       return div;
     }
-
+    function renderDetail(entry) {
+      const holder = $('detail');
+      holder.replaceChildren();
+      holder.hidden = false;
+      const heading = document.createElement('h2');
+      heading.textContent = `${labelOf(entry)} · ${captionOf(entry)}`.slice(0, 180);
+      holder.append(heading);
+      const info = metaOf(entry);
+      const rows = [
+        ['清单条目', `${entry.figure_id || '—'} · PDF 第 ${entry.page} 页 · 状态 ${entry.status || '—'}`],
+        ['图像导出来源', info.exportSource !== null ? exportLabel(info.exportSource) : '清单未记录（默认按确认框渲染 PDF 页面）'],
+        ['置信度', confidenceText(info.confidence) || '清单未记录'],
+        ['置信度依据', shortText(info.confidenceReason) || '清单未记录'],
+        ['复核状态', info.review !== null
+          ? reviewLabel(info.review) + (info.reviewFallback ? '（由 status / panel_status 推断）' : '')
+          : '清单未记录'],
+        ['复核/失败原因', shortText(info.reviewReason || entry.reason) || '—'],
+        ['版面类型', info.layout || '清单未记录'],
+        ['源 PDF', `${sourcePdfName() || '—'} · SHA256 ${expectedSha() || '清单未记录'}`],
+      ];
+      for (const [key, value] of rows) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.textContent = key + '：';
+        const code = document.createElement('code');
+        code.textContent = String(value);
+        row.append(code);
+        holder.append(row);
+      }
+    }
     function renderList() {
       const holder = $('figures');
       holder.replaceChildren();
@@ -245,8 +500,7 @@
         parents += 1;
         const group = document.createElement('div');
         group.className = 'group';
-        const parentButton = buildRow(entry, 'parent item', (item, button) => selectEntry(item, button));
-        group.append(parentButton);
+        group.append(buildRow(entry, 'parent item', (item, button) => selectEntry(item, button)));
         const kids = childrenOf(entry);
         const box = document.createElement('div');
         box.className = 'children';
@@ -264,63 +518,257 @@
         holder.append(group);
       }
       const total = manifest && manifest.counts ? manifest.counts : {};
-      status(`已读取 ${parents} 个整图 / ${children} 个子图（清单记录 ${total.figures ?? parents} 父图 / ${total.panels ?? 0} 子图）；来源：${manifest.source_pdf}`);
+      status(`已读取 ${parents} 个整图 / ${children} 个子图（清单记录 ${total.figures ?? parents} 父图 / ${total.panels ?? 0} 子图）；目录：${activeDir || '默认'}；来源：${sourcePdfName()}`);
     }
 
     /* ---------------------------------------------------------------------
-       PDF loading and rendering.
+       Banner: PDF missing / mismatched messages and clear actions.
        --------------------------------------------------------------------- */
+    function showBanner(title, text, actions = []) {
+      const banner = $('banner');
+      $('bannerTitle').textContent = title;
+      $('bannerText').textContent = text;
+      const holder = $('bannerActions');
+      holder.replaceChildren();
+      for (const action of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = action.label;
+        button.addEventListener('click', action.onClick);
+        holder.append(button);
+      }
+      banner.classList.add('show');
+    }
+    function hideBanner() { $('banner').classList.remove('show'); }
+    function setPdfNotice(text, kind = '') {
+      const el = $('pdfNotice');
+      el.textContent = text;
+      el.className = kind;
+    }
+
+    /* ---------------------------------------------------------------------
+       Directory + manifest loading.
+       --------------------------------------------------------------------- */
+    async function loadDirList() {
+      try {
+        const response = await fetch('/_viewer_api/list_outputs', { cache: 'no-store' });
+        const data = await response.json();
+        dirList = data.outputs || [];
+      } catch (error) {
+        dirList = [];
+      }
+      const select = $('dirSelect');
+      const datalist = $('dirOptions');
+      select.replaceChildren();
+      datalist.replaceChildren();
+      for (const item of dirList) {
+        const option = document.createElement('option');
+        option.value = item.dir;
+        option.textContent = `${item.dir}  ·  ${item.source_pdf || '?'}`;
+        select.append(option);
+        const hint = document.createElement('option');
+        hint.value = item.dir;
+        datalist.append(hint);
+      }
+      if (activeDir && !dirList.some((item) => item.dir === activeDir)) {
+        const option = document.createElement('option');
+        option.value = activeDir;
+        option.textContent = activeDir;
+        select.append(option);
+      }
+      select.value = activeDir;
+    }
+    function setActiveDir(dir, push = true) {
+      activeDir = cleanPath(dir) || 'extracted';
+      manifestUrl = rootUrl(activeDir + '/manifest.json');
+      $('dirInput').value = activeDir === 'extracted' ? '' : activeDir;
+      $('dirSelect').value = activeDir;
+      if (push) {
+        const url = new URL(location.href);
+        url.searchParams.set('dir', activeDir);
+        history.replaceState(null, '', url);
+      }
+    }
     async function readManifest() {
-      const response = await fetch('./manifest.json', { cache: 'no-store' });
-      if (!response.ok) throw new Error('无法读取 manifest.json');
+      const response = await fetch(manifestUrl, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`无法读取 ${manifestUrl}`);
       manifest = await response.json();
       if (!Array.isArray(manifest.figures)) throw new Error('manifest.json 缺少 figures 数组');
       renderList();
+      $('detail').hidden = true;
     }
 
-    function pdfCandidates() {
-      const name = encodeURIComponent(manifest.source_pdf);
-      return [`../论文/${name}`, `../../论文/${name}`, `../${name}`, `../../${name}`];
+    /* ---------------------------------------------------------------------
+       PDF loading: resolve source_pdf relative paths, verify name / SHA.
+       --------------------------------------------------------------------- */
+    async function resolvePdfCandidates() {
+      const params = new URLSearchParams({ manifest: cleanPath(activeDir + '/manifest.json') });
+      const name = sourcePdfName();
+      if (name) params.set('filename', name);
+      const sha = expectedSha();
+      if (sha) params.set('sha', sha);
+      try {
+        const response = await fetch('/_viewer_api/candidates?' + params.toString(),
+                                     { cache: 'no-store' });
+        if (!response.ok) throw new Error('候选清单接口不可用');
+        const data = await response.json();
+        return data.candidates || [];
+      } catch (error) {
+        // Fallback for a plain static file server (no API): use source_pdf as
+        // a path relative to the manifest folder, then a few known folders.
+        lastAutoLoadError = String(error.message || error);
+        const rel = cleanPath((manifest && (manifest.source_pdf || manifest.source_pdf_path)) || name);
+        const parts = rel.split('/').filter(Boolean);
+        const base = cleanPath(activeDir).split('/').filter(Boolean);
+        const urls = [];
+        if (parts.length > 1) urls.push(rootUrl(base.concat(parts).join('/')));
+        urls.push(rootUrl(activeDir + '/' + basename(rel)));
+        urls.push(rootUrl('论文/' + basename(rel)));
+        urls.push(rootUrl('论文/待测试论文/' + basename(rel)));
+        return [...new Set(urls)].map((url) => ({ rel: decodeURIComponent(url.replace(/^\//, '')),
+                                                 name: basename(rel), origin: 'fallback',
+                                                 same_name: true, sha256: null, sha_matches: null }));
+      }
     }
-
-    async function usePdfSource(source) {
+    async function sha256Hex(buffer) {
+      if (!(window.crypto && window.crypto.subtle)) return null;
+      const digest = await window.crypto.subtle.digest('SHA-256', buffer);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    function verificationResult(name, sha) {
+      const expectedName = basename(sourcePdfName());
+      const expectedShaValue = expectedSha();
+      const nameOk = !expectedName || normName(name) === normName(expectedName);
+      const shaOk = !expectedShaValue || !sha || sha.toLowerCase() === expectedShaValue;
+      const shaKnown = Boolean(sha);
+      const level = (nameOk && shaOk) ? 'good' : (shaKnown && !shaOk) ? 'bad' : 'warn';
+      let text;
+      if (level === 'good') {
+        text = `已核对：文件名${expectedName ? '一致' : '未记录'}`;
+        if (expectedShaValue) text += ' · SHA256 一致';
+        else text += ' · 清单未记录 SHA256，仅按文件名核对';
+      } else if (level === 'bad') {
+        text = `SHA256 不一致！清单记录 ${expectedShaValue.slice(0, 12)}…，所选文件为 ${String(sha).slice(0, 12)}…；`
+             + (nameOk ? '文件名相同但内容不同，' : '文件名也不同，')
+             + '请确认是否选错 PDF，框坐标可能来自另一篇论文。';
+      } else {
+        text = `文件名不一致：清单记录「${expectedName || '?'}」，所选「${name}」`
+             + (expectedShaValue && !shaKnown ? '；浏览器无法计算 SHA256，请改用 HTTPS 或 localhost 打开' : '')
+             + '。请确认是否选错 PDF。';
+      }
+      return { level, text, nameOk, shaOk, shaKnown, sha, name };
+    }
+    function applyVerification(result, sourceLabel) {
+      pdfCheck = result;
+      const prefix = sourceLabel ? sourceLabel + ' · ' : '';
+      setPdfNotice(prefix + result.text);
+      if (result.level === 'good') {
+        hideBanner();
+      } else {
+        showBanner(
+          result.level === 'bad' ? 'PDF 与清单不匹配（SHA256 校验失败）' : 'PDF 文件名与清单不一致',
+          result.text + ' 可继续使用当前 PDF 对照，但请先确认清单与页面没有串用。',
+          [{ label: '重新选择原 PDF', onClick: () => $('pdfInput').click() },
+           { label: '仍然使用此 PDF', onClick: () => hideBanner() }],
+        );
+      }
+    }
+    async function destroyPdf() {
+      if (renderTask) {
+        try { renderTask.cancel(); } catch (_) { /* already finished */ }
+        renderTask = null;
+      }
+      if (pdf) {
+        const old = pdf;
+        pdf = null;
+        try { await old.destroy(); } catch (_) { /* worker may already be gone */ }
+      }
+      $('stage').hidden = true;
+      $('empty').hidden = false;
+    }
+    async function usePdfSource(source, info) {
+      await destroyPdf();
       // pdf.js >= 5 takes a parameter object: { url } or { data }
       pdf = await pdfjsLib.getDocument(source).promise;
+      activePdf = info || activePdf;
       $('prev').disabled = false;
       $('next').disabled = false;
       return pdf.numPages;
     }
-
+    async function openPdfBytes(url, info) {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error('无法读取 PDF：' + url);
+      const buffer = await response.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const sha = await sha256Hex(buffer);
+      const expected = expectedSha();
+      if (expected && sha && sha !== expected) {
+        // A candidate whose hash disagrees must not be auto-accepted.
+        throw new Error('SHA256 与清单不一致：' + url);
+      }
+      const label = basename(info && info.name ? info.name : url);
+      const pages = await usePdfSource({ data: bytes }, {
+        rel: cleanPath(info && info.rel ? info.rel : url), name: label,
+        sha256: sha || (info && info.sha256) || null, source: 'auto',
+      });
+      applyVerification(verificationResult(label, sha || (info && info.sha256)),
+                        '自动加载 ' + (cleanPath(info && info.rel) || url));
+      return pages;
+    }
     async function autoLoadPdf() {
+      const candidates = await resolvePdfCandidates();
       const failures = [];
-      for (const candidate of pdfCandidates()) {
-        const url = new URL(candidate, location.href).href;
+      const name = basename(sourcePdfName());
+      for (const candidate of candidates) {
+        const rel = cleanPath(candidate.rel);
+        const url = rel.startsWith('http://') || rel.startsWith('https://')
+          ? rel : rootUrl(rel);
+        if (!url.toLowerCase().endsWith('.pdf')) continue;
+        if (name && candidate.same_name === false) {
+          failures.push(`${rel}: 文件名与清单不一致`);
+          continue;
+        }
+        const expected = expectedSha();
+        if (expected && candidate.sha_matches === false) {
+          failures.push(`${rel}: SHA256 与清单不一致`);
+          continue;
+        }
         try {
-          const pages = await usePdfSource({ url });
-          status(`PDF 已加载，共 ${pages} 页；来源：${manifest.source_pdf}`);
+          const pages = await openPdfBytes(url, candidate);
+          status(`PDF 已加载，共 ${pages} 页；来源：${rel}；目录：${activeDir}`);
           if (current) {
             viewPage = current.page;
             await renderPage(current, viewPage);
           }
           return;
         } catch (error) {
-          failures.push(`${decodeURIComponent(candidate)}: ${error && error.message ? error.message : error}`);
+          failures.push(`${rel}: ${error && error.message ? error.message : error}`);
         }
       }
-      status(`图片已就绪；请选择原 PDF：${manifest.source_pdf}`);
       lastAutoLoadError = failures.join(' | ');
-      if (failures.length) {
-        console.warn('自动加载 PDF 失败：' + lastAutoLoadError);
-      }
+      if (lastAutoLoadError) console.warn('自动加载 PDF 失败：' + lastAutoLoadError);
+      pdfCheck = null;
+      setPdfNotice('');
+      $('empty').hidden = false;
+      $('stage').hidden = true;
+      const detail = lastAutoLoadError ? '尝试过的路径：' + lastAutoLoadError : '未找到同名 PDF。';
+      showBanner('没有随输出目录提供可用的原 PDF',
+        `清单记录源 PDF：${name || '（未记录）'}。${detail} 请点“选择原 PDF”从本机选择；`
+        + (expectedSha() ? '选择后会校验文件名与 SHA256。' : '选择后会校验文件名。'),
+        [{ label: '选择原 PDF…', onClick: () => $('pdfInput').click() }]);
+      status(`图片已就绪；请选择原 PDF：${name || '（清单未记录）'}`);
     }
-
     async function ensurePdf() {
       if (pdf) return true;
       await autoLoadPdf();
       return Boolean(pdf);
     }
 
-    function drawBox(box, color, label) {
+    /* ---------------------------------------------------------------------
+       Rendering: page + parent/child boxes, always recomputed from the
+       *current* viewport, so zoom / window size / rotation stay aligned.
+       --------------------------------------------------------------------- */
+    function drawBox(box, color, label, dashed = false) {
       const dpr = window.devicePixelRatio || 1;
       const x = box.x * dpr, y = box.y * dpr;
       const w = Math.max(1, box.w * dpr), h = Math.max(1, box.h * dpr);
@@ -328,76 +776,94 @@
       overlayCtx.fillStyle = color.fill;
       overlayCtx.strokeStyle = color.stroke;
       overlayCtx.lineWidth = Math.max(2, 2 * dpr);
+      if (dashed) overlayCtx.setLineDash([7 * dpr, 5 * dpr]);
       overlayCtx.fillRect(x, y, w, h);
       overlayCtx.strokeRect(x, y, w, h);
       if (label) {
+        overlayCtx.setLineDash([]);
         overlayCtx.font = `${12 * dpr}px "Segoe UI", sans-serif`;
         overlayCtx.fillStyle = color.stroke;
         overlayCtx.fillText(label, x + 4 * dpr, Math.max(12 * dpr, y - 4 * dpr));
       }
       overlayCtx.restore();
     }
-
     async function renderPage(entry, pageNumber) {
       if (!entry) return;
       if (!pdf) {
         $('pageInfo').textContent = `清单指向 PDF 第 ${entry.page} 页（尚未加载原 PDF）`;
         return;
       }
-      // the page actually rendered: normally the entry's page, but the reader
-      // can page away and then no box may be drawn
-      const shownPage = pageNumber || entry.page;
+      const shownPage = Math.min(pdf.numPages, Math.max(1, pageNumber || entry.page));
       const token = ++renderToken;
+      if (renderTask) {
+        try { renderTask.cancel(); } catch (_) { /* may already be done */ }
+      }
       const page = await pdf.getPage(shownPage);
       const availableWidth = Math.max(320, $('scroller').clientWidth - 40);
       const base = page.getViewport({ scale: 1 });
-      const scale = Math.min(2, availableWidth / base.width);
-      const viewport = page.getViewport({ scale });
+      const zoom = Math.min(4, Math.max(0.25, availableWidth / base.width));
+      const viewport = page.getViewport({ scale: zoom });
       const dpr = window.devicePixelRatio || 1;
 
-      pageCanvas.width = Math.ceil(viewport.width * dpr);
-      pageCanvas.height = Math.ceil(viewport.height * dpr);
-      pageCanvas.style.width = `${viewport.width}px`;
-      pageCanvas.style.height = `${viewport.height}px`;
+      // ResizeObserver / window resize / zoom all converge here: the canvas is
+      // re-laid out and the box recomputed from the fresh viewport transform.
+      const cssWidth = viewport.width, cssHeight = viewport.height;
+      pageCanvas.width = Math.ceil(cssWidth * dpr);
+      pageCanvas.height = Math.ceil(cssHeight * dpr);
+      pageCanvas.style.width = `${cssWidth}px`;
+      pageCanvas.style.height = `${cssHeight}px`;
       overlay.width = pageCanvas.width;
       overlay.height = pageCanvas.height;
-      overlay.style.width = `${viewport.width}px`;
-      overlay.style.height = `${viewport.height}px`;
+      overlay.style.width = `${cssWidth}px`;
+      overlay.style.height = `${cssHeight}px`;
 
       $('stage').hidden = false;
       $('empty').hidden = true;
-      await page.render({
+      renderTask = page.render({
         canvas: pageCanvas,
         canvasContext: pageCtx,
         viewport,
         transform: dpr === 1 ? null : [dpr, 0, 0, dpr, 0, 0],
-      }).promise;
+      });
+      try {
+        await renderTask.promise;
+      } catch (error) {
+        if (error && error.name === 'RenderingCancelledException') return;
+        throw error;
+      }
+      renderTask = null;
       if (token !== renderToken) return;
 
       overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
-      // `entry.page` is the page the rectangle belongs to; when the reader pages
-      // away from it the overlay must stay empty so no box lands on a wrong page
       const onOwnPage = shownPage === entry.page;
-      const box = onOwnPage ? boxInViewport(entry, viewport, base) : null;
+      const box = onOwnPage ? boxInViewport(entry, viewport, page) : null;
+      const child = isChild(entry);
+      const parent = child ? parentOf(entry) : null;
+      if (onOwnPage && parent) {
+        // Parent box (blue dashed) is shown as context when a child is active;
+        // the orange solid box marks the selected child only.
+        const parentBox = boxInViewport(parent, viewport, page);
+        if (parentBox) drawBox(parentBox,
+          { fill: 'rgba(53, 107, 209, .05)', stroke: '#356bd1' },
+          '父图 ' + labelOf(parent), true);
+      }
       if (box) {
-        // both levels use the orange frame; the label says which level it is
-        const child = isChild(entry);
         drawBox(box, child
           ? { fill: 'rgba(255, 158, 34, .22)', stroke: '#e87500' }
           : { fill: 'rgba(255, 158, 34, .14)', stroke: '#e87500' },
-          child ? `子图 (${entry.panel_letter})` : '整图');
+          child ? `子图 (${entry.panel_letter || '?'})` : '整图');
       }
 
       $('pageInfo').textContent = onOwnPage
-        ? `${labelOf(entry)} · PDF 第 ${shownPage} / ${pdf.numPages} 页`
+        ? `${labelOf(entry)} · PDF 第 ${shownPage} / ${pdf.numPages} 页 · 缩放 ${(zoom * 100).toFixed(0)}%`
         : `PDF 第 ${shownPage} / ${pdf.numPages} 页 · 框位于第 ${entry.page} 页`;
       $('coords').textContent = onOwnPage
-        ? describeCoords(entry, box)
-        : `${describeCoords(entry, null)}\n（当前不是该条目所在页，未绘制框）`;
+        ? describeCoords(entry, box, parent, viewport)
+        : `${describeCoords(entry, null, parent, viewport)}\n（当前不是该条目所在页，未绘制框）`;
       $('prev').disabled = shownPage <= 1;
       $('next').disabled = shownPage >= pdf.numPages;
     }
-    function describeCoords(entry, box) {
+    function describeCoords(entry, box, parent, viewport) {
       const lines = [];
       if (Array.isArray(entry.rect)) {
         lines.push(`PDF 矩形(pt, 左上原点) [${entry.rect.map(fmt).join(', ')}]`);
@@ -414,7 +880,11 @@
         lines.push(`子图标签框(pt) [${entry.letter_rect.map(fmt).join(', ')}] 来源：${entry.letter_source || '?'}`);
       }
       if (entry.parent_png) lines.push(`父图：${entry.parent_png}`);
-      if (box) lines.push(`实际绘制：${box.source}`);
+      if (parent) lines.push(`父图范围：${labelOf(parent)} ${parent.rect ? '[' + parent.rect.map(fmt).join(', ') + ']' : ''}`);
+      if (box) {
+        lines.push(`实际绘制：${box.source} → 视口 [${box.x.toFixed(1)}, ${box.y.toFixed(1)}, ${box.w.toFixed(1)}, ${box.h.toFixed(1)}] px`);
+        lines.push(`页面渲染：${viewport ? viewport.width.toFixed(1) + '×' + viewport.height.toFixed(1) + ' px' : '?'} · DPR ${window.devicePixelRatio || 1}`);
+      }
       return lines.join('\n');
     }
 
@@ -422,6 +892,7 @@
       document.querySelectorAll('.parent, .child').forEach((el) => el.classList.remove('active'));
       if (button) button.classList.add('active');
       current = entry;
+      renderDetail(entry);
       viewPage = entry.page;
       if (!pdf) await ensurePdf();
       await renderPage(entry, viewPage);
@@ -430,42 +901,92 @@
     /* ---------------------------------------------------------------------
        Wiring.
        --------------------------------------------------------------------- */
+    async function switchDir(dir) {
+      const previous = activeDir;
+      setActiveDir(dir);
+      hideBanner();
+      try {
+        await readManifest();
+      } catch (error) {
+        setActiveDir(previous, false);
+        showBanner('目录加载失败', `${error.message}。请确认目录内含 manifest.json，并通过本地 HTTP 服务打开此页面。`);
+        return;
+      }
+      await destroyPdf();
+      pdfCheck = null;
+      setPdfNotice('');
+      current = null;
+      $('detail').hidden = true;
+      $('pageInfo').textContent = '尚未加载 PDF';
+      $('coords').textContent = '';
+      $('prev').disabled = true;
+      $('next').disabled = true;
+      await autoLoadPdf();
+    }
+    $('dirSelect').addEventListener('change', (event) => {
+      if (event.target.value) switchDir(event.target.value);
+    });
+    $('loadDir').addEventListener('click', () => {
+      const value = $('dirInput').value.trim();
+      if (value) switchDir(value);
+    });
+    $('dirInput').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') $('loadDir').click();
+    });
     $('pdfInput').addEventListener('change', async (event) => {
       const file = event.target.files?.[0];
       if (!file) return;
       try {
         status(`正在打开 ${file.name}…`);
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const pages = await usePdfSource({ data: bytes });
-        status(`PDF 已加载，共 ${pages} 页`);
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+      const pages = await usePdfSource({ data: bytes }, {
+        rel: null, name: file.name, sha256: sha, source: 'picker',
+      });
+      const result = verificationResult(file.name, sha);
+      applyVerification(result, '手动选择 ' + file.name);
+      status(`PDF 已加载，共 ${pages} 页 · ${result.text}`);
         if (current) {
           viewPage = current.page;
           await renderPage(current, viewPage);
         }
-      } catch (error) { status(`PDF 打不开：${error.message}`); }
+      } catch (error) {
+        status(`PDF 打不开：${error.message}`);
+        showBanner('PDF 打不开', error.message,
+          [{ label: '重新选择原 PDF', onClick: () => $('pdfInput').click() }]);
+      } finally {
+        event.target.value = '';
+      }
     });
-
     $('prev').addEventListener('click', async () => {
       if (!current || !pdf) return;
-      const target = Math.max(1, (viewPage || current.page) - 1);
-      viewPage = target;
-      await renderPage(current, target);
+      viewPage = Math.max(1, (viewPage || current.page) - 1);
+      await renderPage(current, viewPage);
     });
     $('next').addEventListener('click', async () => {
       if (!current || !pdf) return;
-      const target = Math.min(pdf.numPages, (viewPage || current.page) + 1);
-      viewPage = target;
-      await renderPage(current, target);
+      viewPage = Math.min(pdf.numPages, (viewPage || current.page) + 1);
+      await renderPage(current, viewPage);
     });
-    window.addEventListener('resize', () => {
-      if (current && pdf) renderPage(current, viewPage || current.page);
-    });
+    let resizeTimer = null;
+    function scheduleRedraw() {
+      if (!current || !pdf) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => renderPage(current, viewPage || current.page), 90);
+    }
+    window.addEventListener('resize', scheduleRedraw);
+    if (window.ResizeObserver) {
+      new ResizeObserver(scheduleRedraw).observe($('scroller'));
+    }
 
     try {
+      setActiveDir(currentDirFromLocation(), false);
+      await loadDirList();
       await readManifest();
       await autoLoadPdf();
     } catch (error) {
       status(`${error.message}。请通过本地 HTTP 服务打开此页面。`);
+      showBanner('页面初始化失败', `${error.message}。请通过 python extracted/serve_viewer.py 启动本地服务后打开页面。`);
     }
   </script>
 </body>
