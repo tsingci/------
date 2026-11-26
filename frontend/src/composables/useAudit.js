@@ -22,6 +22,7 @@ function normalizePdfEvidence(item, index) {
   return {
     kind: 'pdf',
     key: 'pdf-' + index,
+    index,
     page: Number.isFinite(page) && page > 0 ? Math.floor(page) : 1,
     rect: normalizeRect(item.rect),
     label: item.label ? String(item.label) : '图中区域',

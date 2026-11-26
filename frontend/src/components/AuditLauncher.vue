@@ -15,6 +15,10 @@ const pdfFile = ref(null)
 const sourceFile = ref(null)
 const providerId = ref(defaultProviderId.value || '')
 const mode = ref('auto')
+const analysisPage = ref('')
+const analysisFocus = ref('')
+const bundleInput = ref(null)
+const importing = ref(false)
 const dragging = ref(false)
 const starting = ref(false)
 const demoStarting = ref(false)
@@ -33,7 +37,7 @@ const providerOptions = computed(() => {
 
 const currentProvider = computed(() => providers.value.find((p) => p.id === providerId.value) || null)
 
-const canStart = computed(() => !!pdfFile.value && !starting.value && !demoStarting.value)
+const canStart = computed(() => !!pdfFile.value && !starting.value && !demoStarting.value && !importing.value)
 
 function isPdf(file) {
   return /.pdf$/i.test(file.name) || file.type === 'application/pdf'
@@ -102,6 +106,11 @@ async function start() {
     error.value = '请先选择论文 PDF。'
     return
   }
+  if (mode.value === 'ai_only' && analysisPage.value &&
+      (!Number.isInteger(Number(analysisPage.value)) || Number(analysisPage.value) < 1)) {
+    error.value = '请输入整数 PDF 页码。'
+    return
+  }
   starting.value = true
   progress.value = 0
   try {
@@ -110,6 +119,8 @@ async function start() {
       source: sourceFile.value,
       providerId: providerId.value || '',
       mode: mode.value,
+      analysisPage: analysisPage.value,
+      analysisFocus: analysisFocus.value,
       onProgress: (p) => { progress.value = p }
     })
     if (!result?.id) throw new Error('后端未返回任务 id。')
@@ -125,6 +136,23 @@ async function start() {
   } finally {
     starting.value = false
     progress.value = 0
+  }
+}
+
+async function importBundle(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file || importing.value) return
+  importing.value = true
+  error.value = ''
+  try {
+    const result = await api.importBundle(file)
+    emit('started', { id: String(result.id), status: result.status })
+    toast('已恢复报告和证据', 'success')
+  } catch (err) {
+    error.value = err?.message || '导入报告失败。'
+  } finally {
+    importing.value = false
   }
 }
 
@@ -215,11 +243,21 @@ function openSettings() {
         </div>
       </div>
       <div class="field">
-        <label class="label">遇到歧义时</label>
-        <select v-model="mode" class="select">
+        <label class="label" for="audit-mode">核验方式</label>
+        <select id="audit-mode" v-model="mode" class="select">
           <option value="auto">自动让 AI 先判断</option>
           <option value="manual">先停下来问我</option>
+          <option value="ai_only">纯 AI 判断 · 测试</option>
         </select>
+      </div>
+      <div v-if="mode === 'ai_only'" class="field">
+        <label class="label" for="ai-page">PDF 页码（可选）</label>
+        <input id="ai-page" v-model="analysisPage" type="number" min="1" step="1"
+          class="select" placeholder="留空时核验识别到的图表页" />
+      </div>
+      <div v-if="mode === 'ai_only'" class="field">
+        <label class="label" for="ai-focus">核验目标（可选）</label>
+        <input id="ai-focus" v-model="analysisFocus" maxlength="100" class="select" placeholder="例如 Figure 2B" />
       </div>
     </div>
 
@@ -249,10 +287,14 @@ function openSettings() {
     </div>
 
     <div class="actions">
+      <input ref="bundleInput" type="file" accept="application/json,.json" hidden @change="importBundle" />
       <button class="btn btn-primary start" :disabled="!canStart" @click="start">
         <span v-if="starting" class="spin" />
         <AppIcon v-else name="play" :size="14" />
         {{ starting ? '提交中…' : '开始三方核验' }}
+      </button>
+      <button class="btn" :disabled="importing || starting || demoStarting" @click="bundleInput?.click()">
+        {{ importing ? '正在导入…' : '导入 JSON' }}
       </button>
       <button class="btn demo" :disabled="demoStarting || starting" @click="startDemo('original')">
         <span v-if="demoStarting" class="spin" />

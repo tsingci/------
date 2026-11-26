@@ -14,7 +14,7 @@ import traceback
 
 import pymupdf
 
-from . import (ai, checks, config, db, demo_scope, pdfdoc, profiles, providers,
+from . import (ai, ai_only, checks, config, db, demo_scope, pdfdoc, profiles, providers,
                sources)
 
 _queue: "queue.Queue[str]" = queue.Queue()
@@ -69,13 +69,14 @@ def process(audit_id):
         def record_ocr(state, title, detail):
             db.add_event(audit_id, "ocr", state, title, detail)
 
-        document = pdfdoc.load_document(pdf_path, on_ocr=record_ocr)
+        options = audit.get("options") or {}
+        pure_ai = options.get("analysis_mode") == "ai_only"
+        document = pdfdoc.load_document(pdf_path, on_ocr=None if pure_ai else record_ocr)
         db.add_event(audit_id, "program", "done", "解析 PDF",
                      "共 %d 页，找到 %d 张图" % (document.page_count, len(document.figures)))
 
         # Demo scopes narrow the parsed document to Figure 2B on page 6. Every
         # other entry point keeps the full document, so uploads stay unchanged.
-        options = audit.get("options") or {}
         demo_case = options.get("demo")
         scoped = demo_case in demo_scope.SCOPED_CASES
         if scoped:
@@ -103,6 +104,14 @@ def process(audit_id):
         provider_id = audit.get("provider_id")
         mode = audit.get("mode") or "manual"
         provider = providers.get_config(provider_id) if provider_id else None
+
+        if pure_ai:
+            findings = ai_only.run(audit, document, tables, provider)
+            db.save_findings(audit_id, findings)
+            awaiting = any(item["status"] == "review" for item in findings)
+            db.add_event(audit_id, "program", "done", "保存 AI 证据与报告", f"{len(findings)} 项")
+            _set_status(audit_id, "awaiting_review" if awaiting else "completed")
+            return
 
         sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
         mapping = []

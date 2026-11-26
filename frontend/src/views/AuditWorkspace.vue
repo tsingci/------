@@ -31,6 +31,8 @@ const choiceDraft = ref('')
 const layout = ref('split')
 const timelineCollapsed = ref(false)
 const timelineVisible = ref(true)
+const exporting = ref(false)
+let restoredViewFor = ''
 
 const selected = computed(() => audit.findings.value.find((f) => f.id === selectedId.value) || null)
 const statusMeta = computed(() => findingStatusMeta(selected.value?.status))
@@ -133,7 +135,10 @@ const statusTip = computed(() => {
   }
 })
 
-const modeLabel = computed(() => (audit.audit.value?.mode === 'manual' ? '人工优先' : 'AI 自动兜底'))
+const modeLabel = computed(() => {
+  if (audit.audit.value?.analysis_mode === 'ai_only') return '纯 AI 判断 · 测试'
+  return audit.audit.value?.mode === 'manual' ? '人工优先' : 'AI 自动兜底'
+})
 const demoScope = computed(() => {
   const scope = audit.audit.value?.demo_scope
   return scope ? `演示范围：图 ${scope.figure}B 的 T60 目标柱（第 ${scope.page} 页）` : ''
@@ -175,15 +180,30 @@ function pickRect(index) {
 
 function onPdfReady() { /* PDF 行号就绪 */ }
 
-function exportReport() {
-  if (!audit.audit.value) return
-  const content = JSON.stringify(audit.audit.value, null, 2)
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'ChartAudit-' + audit.currentId.value + '.json'
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+async function exportReport() {
+  const id = audit.currentId.value
+  if (!id || exporting.value) return
+  const viewState = {
+    finding_id: selectedId.value, pdf_rect: activePdfRect.value, source_key: activeSourceKey.value,
+    sheet: activeSheet.value, layout: layout.value, detail_open: detailOpen.value,
+    timeline_visible: timelineVisible.value, timeline_collapsed: timelineCollapsed.value,
+    filter_status: filterStatus.value, search: search.value
+  }
+  exporting.value = true
+  try {
+    const bundle = await api.exportBundle(id)
+    bundle.view_state = viewState
+    const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'ChartAudit-' + id + '.json'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (err) {
+    toast(err?.message || '报告导出失败', 'error')
+  } finally {
+    exporting.value = false
+  }
 }
 
 async function resolve(action, choice) {
@@ -261,6 +281,25 @@ watch(
   },
   { immediate: true }
 )
+
+watch(() => [audit.audit.value, audit.findings.value, sheetNames.value], ([report, findings, names]) => {
+  const view = report?.view_state
+  if (!view || restoredViewFor === report.id || !findings.length || (report.source_name && !names.length)) return
+  restoredViewFor = report.id
+  const finding = findings.find((item) => item.id === view.finding_id)
+  if (finding) {
+    selectFinding(finding.id)
+    if (finding.pdf.some((ref) => ref.index === view.pdf_rect)) pickRect(view.pdf_rect)
+    if (finding.source.some((ref) => ref.key === view.source_key)) pickSource(view.source_key)
+  }
+  if (names.includes(view.sheet)) activeSheet.value = view.sheet
+  if (['split', 'focus'].includes(view.layout)) layout.value = view.layout
+  if (filterTabs.value.some((tab) => tab.key === view.filter_status)) filterStatus.value = view.filter_status
+  if (typeof view.search === 'string') search.value = view.search
+  if (typeof view.detail_open === 'boolean') detailOpen.value = view.detail_open
+  if (typeof view.timeline_visible === 'boolean') timelineVisible.value = view.timeline_visible
+  if (typeof view.timeline_collapsed === 'boolean') timelineCollapsed.value = view.timeline_collapsed
+}, { immediate: true, flush: 'post' })
 
 watch(
   () => sheetNames.value,
@@ -372,8 +411,8 @@ onBeforeUnmount(() => {
           <AppIcon v-else name="refresh" :size="14" />
           刷新
         </button>
-        <button class="btn btn-sm" :disabled="!audit.findings.value.length" @click="exportReport">
-          导出报告
+        <button class="btn btn-sm" :disabled="exporting || ['queued', 'running'].includes(audit.status.value)" @click="exportReport">
+          {{ exporting ? '正在导出…' : '导出 JSON' }}
         </button>
         <button class="btn btn-sm" title="供应商设置" @click="emit('settings')">
           <AppIcon name="settings" :size="14" />

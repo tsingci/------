@@ -24,7 +24,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_file
 
-from . import config, db, demo_scope, pipeline, profiles, providers, security
+from . import config, db, demo_scope, pipeline, profiles, providers, report_bundle, security
 from .util import to_jsonable, utc_now
 
 AUDIT_STATUSES = {"queued", "running", "awaiting_review", "completed", "failed"}
@@ -93,6 +93,10 @@ def _audit_payload(audit):
         "pdf_name": audit.get("pdf_name"),
         "source_name": audit.get("source_name"),
         "mode": audit.get("mode"),
+        "analysis_mode": (audit.get("options") or {}).get("analysis_mode"),
+        "analysis_page": (audit.get("options") or {}).get("analysis_page"),
+        "analysis_focus": (audit.get("options") or {}).get("analysis_focus"),
+        "view_state": (audit.get("options") or {}).get("view_state"),
         "demo": (audit.get("options") or {}).get("demo"),
         "demo_scope": (audit.get("options") or {}).get("demo_scope"),
         "created_at": audit.get("created_at"),
@@ -233,6 +237,19 @@ def _register_routes(app):
         mode = (request.form.get("mode") or "manual").strip().lower()
         if mode not in ("manual", "auto"):
             return _error("mode 只能是 manual 或 auto")
+        analysis_mode = request.form.get("analysis_mode") or None
+        analysis_page = request.form.get("analysis_page") or None
+        analysis_focus = (request.form.get("analysis_focus") or "").strip()
+        if analysis_mode not in (None, "ai_only"):
+            return _error("不支持该核验模式")
+        if analysis_focus and (analysis_mode != "ai_only" or len(analysis_focus) > 100):
+            return _error("核验目标最多可填 100 个字符")
+        if analysis_page:
+            if analysis_mode != "ai_only" or not analysis_page.isascii() or not analysis_page.isdecimal() or len(analysis_page) > 3:
+                return _error("请填写有效的 PDF 页码")
+            analysis_page = int(analysis_page)
+            if not 1 <= analysis_page <= config.MAX_PDF_PAGES:
+                return _error("请填写有效的 PDF 页码")
         provider_id = (request.form.get("provider_id") or "").strip() or None
         if provider_id and providers.get_config(provider_id) is None:
             return _error("provider_id 不存在", 400)
@@ -267,7 +284,9 @@ def _register_routes(app):
             source.save(str(workdir / "source.bin"))
 
         db.create_audit(audit_id, pdf_name, source_name, mode, provider_id,
-                        {"uploaded_at": utc_now(), "mapping": mapping or None})
+                        {"uploaded_at": utc_now(), "mapping": mapping or None,
+                         "analysis_mode": analysis_mode, "analysis_page": analysis_page,
+                         "analysis_focus": analysis_focus or None})
         db.add_event(audit_id, "human", "done", "上传材料",
                      "PDF：%s%s" % (pdf_name, "；源表：%s" % source_name if source_name else "；未提供源表"))
         pipeline.enqueue(audit_id)
@@ -328,6 +347,33 @@ def _register_routes(app):
         if audit is None:
             return _error("任务不存在", 404)
         return jsonify(_audit_payload(audit))
+
+    @app.get("/api/audits/<audit_id>/bundle")
+    def export_bundle(audit_id):
+        audit = db.get_audit(audit_id)
+        if audit is None:
+            return _error("任务不存在", 404)
+        try:
+            response = jsonify(report_bundle.export(audit))
+        except (ValueError, FileNotFoundError) as exc:
+            return _error("报告或附件无法导出" if isinstance(exc, FileNotFoundError) else str(exc), 409)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.post("/api/audits/import")
+    def import_bundle():
+        request.max_content_length = report_bundle.MAX_BUNDLE_BYTES
+        upload = request.files.get("bundle")
+        if upload is None:
+            return _error("请选择要导入的 JSON 文件")
+        try:
+            raw = upload.stream.read(report_bundle.MAX_BUNDLE_BYTES + 1)
+            if len(raw) > report_bundle.MAX_BUNDLE_BYTES:
+                return _error("报告文件过大", 413)
+            result = report_bundle.restore(json.loads(raw), _safe_name)
+        except (ValueError, TypeError, RuntimeError, RecursionError):
+            return _error("报告格式无效，或附件及证据未通过校验")
+        return jsonify(result), 201
 
     @app.get("/api/audits/<audit_id>/pdf")
     def get_pdf(audit_id):
