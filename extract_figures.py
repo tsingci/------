@@ -15,6 +15,13 @@ a command-line export needs:
 * ``review_required`` entries for caption lines the parser could not anchor to
   an artwork region -- no guessed PNG is produced for them.
 
+Sub-figures (panels) are cut out of a retained parent figure, never replacing
+it.  A panel exists only where the PDF itself carries a real panel letter
+(``A``/``B``/``C`` ... as a text glyph or as a vector glyph outline); the plate
+is then partitioned on whitespace so a crop can never include the neighbouring
+panel.  When the letters or the separators are missing or ambiguous the parent
+figure is kept and the split is reported for review instead of being guessed.
+
 Reading is read-only: the source PDF is never modified, no web/audit pipeline
 is imported, and only the requested output directory/files are created.
 """
@@ -29,10 +36,18 @@ import os
 import re
 import sys
 import unicodedata
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pymupdf
+
+try:  # optional: only sub-figure splitting needs a pixel profile
+    import numpy as np
+except Exception:  # pragma: no cover - the parent extraction works without it
+    np = None
+
+from backend.panels import build_panels
 
 from backend.pdfdoc import (
     CAPTION_RE,
@@ -42,11 +57,37 @@ from backend.pdfdoc import (
     number_slug,
 )
 
-TOOL_VERSION = 2
+TOOL_VERSION = 3
 DEFAULT_ZOOM = 2.0
 MANIFEST_STEM = "manifest"
 TITLE_MAX = 80
 STEM_MAX = 120
+
+#: Panel glyph detection: a panel letter is one bold capital in the top-left
+#: corner of its panel, drawn either as text or as a filled vector outline.
+_PANEL_LETTERS = "ABCDEFGHIJ"
+#: Raster zoom used to profile a plate; low zoom is enough for whitespace.
+_PROFILE_ZOOM = 3.0
+#: Raster zoom used to fingerprint a letter outline.
+_GLYPH_ZOOM = 16.0
+_GLYPH_GRID = 40
+#: Minimum accepted glyph/text similarity for "this really is an <X>".
+_GLYPH_MIN_SCORE = 0.78
+#: Minimum margin over the runner-up letter.
+_GLYPH_MIN_MARGIN = 0.12
+#: A panel letter may not be taller than this fraction of its plate's height.
+_GLYPH_MAX_HEIGHT_RATIO = 0.06
+#: A whitespace separator between two panels is at least this wide (points).
+_MIN_SEPARATOR = 4.0
+#: Ink coverage (per row/column) below which a gutter counts as blank.
+_GUTTER_INK = 0.004
+#: A gutter must also be at least this fraction of the block's cross-axis ink
+#: free of it, so a dense panel is not cut through a gap between two bars.
+_GUTTER_RELATIVE = 0.10
+#: A stroke running across this fraction of the plate is its border, not content.
+_PLATE_RULE_FRACTION = 0.55
+#: Padding around a panel's ink box, in points, clipped to its own block.
+_CROP_PAD = 2.0
 
 #: Windows refuses these names (with or without an extension) in any case.
 _RESERVED_NAMES = frozenset(
@@ -424,6 +465,610 @@ def _file_sha256(path):
 
 
 # --------------------------------------------------------------------------- #
+# sub-figure (panel) detection
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class PanelLetter:
+    """One panel letter that really exists on the page."""
+
+    text: str                      # "A"
+    rect: tuple                    # x0, y0, x1, y1 in points
+    source: str                    # "text" | "vector"
+    score: float = 1.0             # similarity against the glyph template
+
+    @property
+    def center(self):
+        return ((self.rect[0] + self.rect[2]) / 2.0,
+                (self.rect[1] + self.rect[3]) / 2.0)
+
+
+@dataclass
+class Panel:
+    """A sub-figure region inside its parent plate."""
+
+    letter: str
+    rect: tuple                    # points, clipped to the parent plate
+    letter_rect: tuple             # where the letter itself sits
+    source: str                    # how the letter was recognised
+    axes_groups: int = 0           # build_panels groups whose centre falls inside
+    has_plot_axes: bool = False    # True when at least one axis group overlaps
+
+
+class PanelSplit:
+    """Why a parent figure was or was not split, with the panels that were."""
+
+    def __init__(self, status, reason, panels=None, letters=None):
+        self.status = status       # "split" | "review_required"
+        self.reason = reason
+        self.panels = panels or []
+        self.letters = letters or []
+
+
+_GLYPH_TEMPLATES = None
+
+
+def _glyph_mask(page, rect, zoom=_GLYPH_ZOOM):
+    """A boolean ink mask of ``rect`` normalised to a fixed grid, plus its aspect."""
+    if np is None:
+        return None
+    clip = pymupdf.Rect(rect)
+    if clip.is_empty or clip.width < 0.5 or clip.height < 0.5:
+        return None
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+    if pixmap.width < 2 or pixmap.height < 2:
+        return None
+    samples = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+        pixmap.height, pixmap.width, pixmap.n)
+    ink = samples[:, :, :3].mean(axis=2) < 160
+    rows = np.nonzero(ink.any(axis=1))[0]
+    cols = np.nonzero(ink.any(axis=0))[0]
+    if len(rows) < 2 or len(cols) < 1:
+        return None
+    box = ink[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    height, width = box.shape
+    if height < 3 or width < 1:
+        return None
+    out = np.zeros((_GLYPH_GRID, _GLYPH_GRID), dtype=bool)
+    yi = (np.arange(_GLYPH_GRID) * height // _GLYPH_GRID).clip(0, height - 1)
+    xi = (np.arange(_GLYPH_GRID) * width // _GLYPH_GRID).clip(0, width - 1)
+    out[:] = box[yi][:, xi]
+    return out, width / float(height)
+
+
+def _glyph_templates():
+    """Bold capital templates rendered once from a built-in font.
+
+    The panel letters of real plates are usually outlined vectors (the PDF has
+    no text for them), so the only code-only way to read one is to compare its
+    silhouette with a known set of capitals.
+    """
+    global _GLYPH_TEMPLATES
+    if _GLYPH_TEMPLATES is not None:
+        return _GLYPH_TEMPLATES
+    templates = {}
+    if np is None:
+        _GLYPH_TEMPLATES = templates
+        return templates
+    with pymupdf.open() as doc:
+        for char in _PANEL_LETTERS:
+            page = doc.new_page(width=200, height=200)
+            page.insert_text((50, 120), char, fontsize=24, fontname="hebo")
+            hits = page.search_for(char)
+            if not hits:
+                continue
+            mask = _glyph_mask(page, hits[0])
+            if mask is not None:
+                templates[char] = mask
+    _GLYPH_TEMPLATES = templates
+    return templates
+
+
+def _glyph_match(mask):
+    """Best matching capital, its similarity and its margin over the runner-up."""
+    if mask is None:
+        return None, 0.0, 0.0
+    shape, aspect = mask
+    scored = []
+    for char, (template, template_aspect) in _glyph_templates().items():
+        inter = float((shape & template).sum())
+        union = float((shape | template).sum())
+        iou = inter / union if union else 0.0
+        penalty = 0.25 * abs(aspect - template_aspect) / max(template_aspect, 0.01)
+        scored.append((iou - penalty, iou, char))
+    if not scored:
+        return None, 0.0, 0.0
+    scored.sort(reverse=True)
+    margin = scored[0][0] - scored[1][0] if len(scored) > 1 else 1.0
+    return scored[0][2], round(float(scored[0][1]), 4), margin
+
+
+def _text_panel_letters(record, region):
+    """Single capital letters that already exist as text in the text layer."""
+    out = []
+    for line in record.lines:
+        text = (line.text or "").strip()
+        if len(text) != 1 or text not in _PANEL_LETTERS:
+            continue
+        rect = line.rect
+        if not (region[0] - 2 <= rect[0] and rect[2] <= region[2] + 2
+                and region[1] - 2 <= rect[1] and rect[3] <= region[3] + 2):
+            continue
+        sizes = [span.get("size") or 0.0 for span in (line.spans or [])]
+        if sizes and max(sizes) > 40:
+            continue
+        out.append(PanelLetter(text=text, rect=tuple(rect), source="text"))
+    return out
+
+
+def _vector_panel_letters(raw_page, record, region):
+    """Capital letters drawn as filled vector outlines (no text layer)."""
+    out = []
+    if np is None:
+        return out
+    templates = _glyph_templates()
+    if not templates:
+        return out
+    plate_height = max(1.0, region[3] - region[1])
+    drawn = []
+    for item in getattr(record, "drawings_raw", []) or []:
+        rect = item.get("rect")
+        if rect is None:
+            continue
+        try:
+            box = (float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1))
+        except Exception:
+            continue
+        width, height = box[2] - box[0], box[3] - box[1]
+        if not (2.0 <= width <= 16.0 and 4.0 <= height <= 20.0):
+            continue
+        if height > plate_height * _GLYPH_MAX_HEIGHT_RATIO:
+            continue
+        if item.get("type") not in ("f", "fs"):
+            continue
+        if not (region[0] - 1 <= box[0] and box[2] <= region[2] + 1
+                and region[1] - 1 <= box[1] and box[3] <= region[3] + 1):
+            continue
+        drawn.append(box)
+    # a letter drawn as several paths is several boxes on the same baseline, and
+    # a glyph inside running text always has a neighbour; a panel letter stands
+    # alone, so anything with a same-row shape within 3 pt is not accepted
+    for box in drawn:
+        if box[2] - box[0] < 3.0:
+            continue
+        mask = _glyph_mask(raw_page, box)
+        char, iou, margin = _glyph_match(mask)
+        if char is None or iou < _GLYPH_MIN_SCORE or margin < _GLYPH_MIN_MARGIN:
+            continue
+        crowded = False
+        for other in drawn:
+            if other is box or abs(other[1] - box[1]) >= 1.5:
+                continue
+            gap = max(box[0] - other[2], other[0] - box[2])
+            if gap < 3.0:
+                crowded = True
+                break
+        if crowded:
+            continue
+        out.append(PanelLetter(text=char, rect=box, source="vector", score=iou))
+    return out
+
+
+def detect_panel_letters(raw_page, record, region):
+    """Every panel letter that is genuinely on the page, deduplicated by letter."""
+    letters = (_text_panel_letters(record, region)
+               + _vector_panel_letters(raw_page, record, region))
+    chosen = {}
+    for letter in letters:
+        # a text glyph is authoritative; a vector match only fills a gap
+        best = chosen.get(letter.text)
+        if best is None or (best.source == "vector" and letter.source == "text"):
+            chosen[letter.text] = letter
+        elif best.source == letter.source == "vector" and letter.score > best.score:
+            chosen[letter.text] = letter
+    return sorted(chosen.values(), key=lambda l: (round(l.rect[1] / 12.0), l.rect[0]))
+
+
+def _longest_ink_run(flags):
+    """Length of the longest run of True values."""
+    best = current = 0
+    for flag in flags:
+        current = current + 1 if flag else 0
+        if current > best:
+            best = current
+    return best
+
+
+def _strip_plate_rules(ink):
+    """Remove the plate's own border strokes from an ink mask.
+
+    A journal plate is usually fenced by a thin rectangle.  Those strokes are one
+    pixel wide yet reach almost the whole plate, which makes them survive a
+    plain "column is more than 85 % ink" test, and they then inflate every
+    panel's bounding box to the plate itself.  A stroke that individually runs
+    across most of the plate is therefore erased wherever it appears.
+    """
+    height, width = ink.shape
+    out = ink.copy()
+    row_limit = max(12, int(_PLATE_RULE_FRACTION * width))
+    col_limit = max(12, int(_PLATE_RULE_FRACTION * height))
+    rows = [y for y in range(height) if _longest_ink_run(ink[y, :]) >= row_limit]
+    cols = [x for x in range(width) if _longest_ink_run(ink[:, x]) >= col_limit]
+    for y in rows:
+        out[y, :] = False
+    for x in cols:
+        out[:, x] = False
+    return out
+
+
+def _ink_mask(page, rect, zoom, furniture=None):
+    """Ink (non-white) mask of ``rect`` with rules and page furniture removed."""
+    clip = pymupdf.Rect(rect)
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+    samples = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+        pixmap.height, pixmap.width, pixmap.n)
+    ink = samples[:, :, :3].mean(axis=2) < 248
+    height, width = ink.shape
+    if height < 4 or width < 4:
+        return None
+    # the running header/footer of the journal is not part of the plate
+    for band in furniture or ():
+        top = max(0, int(round((band[0] - rect[1]) * zoom)))
+        bottom = min(height, int(round((band[1] - rect[1]) * zoom)))
+        if bottom > top:
+            ink[top:bottom, :] = False
+    return _strip_plate_rules(ink)
+
+
+def page_furniture(document):
+    """Y bands occupied by running headers/footers shared by most pages.
+
+    A figure's plate region often reaches into the journal header band because
+    the caption-driven search starts above the artwork.  Those lines are page
+    furniture, not panel content, so sub-figure crops must not include them.
+    Only text that repeats near the top/bottom edge on at least half the pages
+    counts; a one-off heading is left alone.  A band that starts in the page
+    margin is widened to the paper edge, which also swallows the journal logo
+    printed above the running head.
+    """
+    if document is None or not getattr(document, "pages", None):
+        return []
+    margin = 60.0
+    occurrences = {}
+    for page in document.pages:
+        seen = set()
+        for line in page.lines:
+            top = line.rect[1]
+            bottom = line.rect[3]
+            if not (top < margin or bottom > page.height - margin):
+                continue
+            key = re.sub(r"\s+", " ", (line.text or "").strip()).casefold()
+            if len(key) < 4:
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            occurrences.setdefault(key, []).append((top, bottom))
+    bands = []
+    minimum = max(2, len(document.pages) // 2)
+    for key, boxes in occurrences.items():
+        if len(boxes) < minimum:
+            continue
+        top = min(b[0] for b in boxes)
+        bottom = max(b[1] for b in boxes)
+        if top < margin:
+            top = 0.0
+        if bottom > (document.pages[0].height - margin):
+            bottom = document.pages[0].height
+        bands.append((top, bottom))
+    bands.sort()
+    return bands
+
+
+def _project_letters(letters, region, zoom):
+    """Letter positions in absolute mask pixel coordinates."""
+    out = []
+    for letter in letters:
+        cx, cy = letter.center
+        out.append({"letter": letter,
+                    "cx": (cx - region[0]) * zoom,
+                    "cy": (cy - region[1]) * zoom})
+    return out
+
+
+def _blank_runs(profile, min_len, eps):
+    """Blank runs of a coverage profile: [(length, start, end)], longest first.
+
+    ``eps`` allows a sliver of ink (anti-aliasing, a stray dot) inside a gutter;
+    a strictly zero profile finds no separator at all on real plates.
+    """
+    runs = []
+    index, total = 0, len(profile)
+    while index < total:
+        if profile[index] <= eps:
+            end = index
+            while end < total and profile[end] <= eps:
+                end += 1
+            if end - index >= min_len:
+                runs.append((end - index, index, end))
+            index = end
+        else:
+            index += 1
+    runs.sort(reverse=True)
+    return runs
+
+
+def _trim(mask, offset):
+    """Crop ``mask`` to its ink and shift ``offset`` accordingly."""
+    rows = np.nonzero(mask.any(axis=1))[0]
+    cols = np.nonzero(mask.any(axis=0))[0]
+    if len(rows) == 0 or len(cols) == 0:
+        return None
+    sub = mask[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    return sub, (offset[0] + cols[0], offset[1] + rows[0])
+
+
+def _split_once(sub, offset, letters, min_len):
+    """Split a block on the widest gutter that really divides its letters.
+
+    ``offset`` is the block's absolute pixel origin; ``letters`` use the same
+    absolute coordinates, so a candidate gutter only counts when it falls
+    strictly between two groups of letters.
+    """
+    height, width = sub.shape
+    col_profile = sub.sum(axis=0) / float(height)
+    row_profile = sub.sum(axis=1) / float(width)
+    candidates = []
+    for length, start, end in _blank_runs(row_profile, min_len, _GUTTER_INK):
+        candidates.append((length, "y", start, end))
+    for length, start, end in _blank_runs(col_profile, min_len, _GUTTER_INK):
+        candidates.append((length, "x", start, end))
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    for length, axis, start, end in candidates:
+        middle = offset[1] + (start + end) / 2.0 if axis == "y" else offset[0] + (start + end) / 2.0
+        if axis == "y":
+            before = [l for l in letters if l["cy"] < middle]
+            after = [l for l in letters if l["cy"] >= middle]
+        else:
+            before = [l for l in letters if l["cx"] < middle]
+            after = [l for l in letters if l["cx"] >= middle]
+        if not before or not after:
+            continue
+        cut = (start + end) // 2
+        if axis == "y" and not (0 < cut < height):
+            continue
+        if axis == "x" and not (0 < cut < width):
+            continue
+        return axis, cut
+    return None, None
+
+
+def _xy_cut(mask, letters, offset, depth=0):
+    """Recursively split ``mask`` on real gutters until one letter per block.
+
+    ``letters`` carry absolute mask coordinates (``cx``/``cy``); ``offset`` is
+    the absolute pixel origin of ``mask``.  Returns ``(absolute_offset, mask,
+    letters)`` triples.  Only gutters that actually separate two groups of
+    letters are used, so the plate's outer margin can never cut a panel in two.
+    A block that cannot be split further is returned whole.
+    """
+    trimmed = _trim(mask, offset)
+    if trimmed is None:
+        return []
+    sub, absolute = trimmed
+    if len(letters) <= 1 or depth >= 10:
+        return [(absolute, sub, letters)]
+    min_len = max(2, int(round(_MIN_SEPARATOR * _PROFILE_ZOOM)))
+    axis, cut = _split_once(sub, absolute, letters, min_len)
+    if axis is None:
+        return [(absolute, sub, letters)]
+    if axis == "y":
+        parts = [(sub[:cut, :], (absolute[0], absolute[1])),
+                 (sub[cut:, :], (absolute[0], absolute[1] + cut))]
+    else:
+        parts = [(sub[:, :cut], (absolute[0], absolute[1])),
+                 (sub[:, cut:], (absolute[0] + cut, absolute[1]))]
+    out = []
+    for part_mask, part_offset in parts:
+        keep = [item for item in letters
+                if part_offset[0] <= item["cx"] < part_offset[0] + part_mask.shape[1]
+                and part_offset[1] <= item["cy"] < part_offset[1] + part_mask.shape[0]]
+        if not keep:
+            return [(absolute, sub, letters)]
+        out.extend(_xy_cut(part_mask, keep, part_offset, depth + 1))
+    return out
+
+
+def _content_box(mask, offset, zoom):
+    """Bounding box of the ink inside a mask, in points."""
+    rows = np.nonzero(mask.any(axis=1))[0]
+    cols = np.nonzero(mask.any(axis=0))[0]
+    if len(rows) == 0 or len(cols) == 0:
+        return None
+    return (offset[0] + cols[0] / zoom, offset[1] + rows[0] / zoom,
+            offset[0] + (cols[-1] + 1) / zoom, offset[1] + (rows[-1] + 1) / zoom)
+
+
+def _letter_has_whitespace_before(mask, letter, region, zoom):
+    """A panel letter sits at the left edge of its panel, not inside content.
+
+    The band immediately left of the letter's own top-left corner must be blank;
+    otherwise the "letter" is a shape drawn inside a diagram (an arrowhead, a
+    network node glyph) and must not anchor a panel.
+    """
+    lx0, ly0, lx1, ly1 = letter.rect
+    if lx0 - region[0] < 3.0:
+        return True                      # flush with the plate edge
+    x_from = max(0, int((lx0 - region[0] - 3.0) * zoom))
+    x_to = max(0, int((lx0 - region[0] - 0.6) * zoom))
+    y_from = max(0, int((ly0 - region[1] - 1.0) * zoom))
+    y_to = min(mask.shape[0], int((ly1 - region[1] + 1.0) * zoom))
+    if x_to <= x_from or y_to <= y_from:
+        return True
+    band = mask[y_from:y_to, x_from:x_to]
+    if band.size == 0:
+        return True
+    return float(band.mean()) < 0.02
+
+
+def split_panels(raw_page, region, record=None, furniture=None):
+    """Cut a composite plate into its lettered panels, or explain why not.
+
+    ``raw_page`` is the PyMuPDF page (used for rasterised glyph comparison);
+    ``record`` is this project's page record holding the text lines and raw
+    drawing dictionaries; ``furniture`` is the list of running header/footer
+    Y bands (see :func:`page_furniture`) that must not become panel content.
+
+    The split is purely geometric: only letters that exist on the page count,
+    and the boundaries come from real whitespace between the panels.  A crop is
+    reported only when it (a) contains its own letter, (b) is separated from
+    every other crop by a real gap and (c) shrinks the parent meaningfully.
+    """
+    if np is None:
+        return PanelSplit("review_required", "缺少 numpy，未执行子图切分。")
+    page = raw_page
+    record = record if record is not None else raw_page
+    letters = detect_panel_letters(page, record, region)
+    if not letters:
+        return PanelSplit(
+            "review_required",
+            "该图内没有检出页面上真实存在的 A/B/C/D 子图字母（文字层与矢量轮廓都没有），"
+            "按“不猜测”规则保留整图，未切分子图，请人工确认是否存在未标注子图。")
+    mask = _ink_mask(page, region, _PROFILE_ZOOM, furniture)
+    if mask is None:
+        return PanelSplit("review_required", "图形区域过小，无法做像素留白分析。", letters=letters)
+    anchored = [letter for letter in letters
+                if _letter_has_whitespace_before(mask, letter, region, _PROFILE_ZOOM)]
+    dropped = [letter.text for letter in letters if letter not in anchored]
+    letters = anchored
+    if not letters:
+        return PanelSplit(
+            "review_required",
+            "检出的单字母都落在图形内部（左侧没有留白），无法确认它们是子图标签，"
+            "保留整图待复核。")
+    if len(letters) < 2:
+        return PanelSplit(
+            "review_required",
+            "只检出 1 个可信子图字母 %s%s，无法据此可靠切分，保留整图待复核。"
+            % (letters[0].text,
+               "（另有 %s 位于图形内部已排除）" % "、".join(dropped) if dropped else ""),
+            letters=letters)
+    steps = _project_letters(letters, region, _PROFILE_ZOOM)
+    blocks = _xy_cut(mask, steps, (0, 0))
+
+    panels = []
+    for offset_px, sub_mask, group in blocks:
+        if len(group) != 1:
+            continue
+        letter = group[0]["letter"]
+        offset = (region[0] + offset_px[0] / _PROFILE_ZOOM,
+                  region[1] + offset_px[1] / _PROFILE_ZOOM)
+        # this block's own extent in points: the separator boundary
+        block_rect = (offset[0], offset[1],
+                      offset[0] + sub_mask.shape[1] / _PROFILE_ZOOM,
+                      offset[1] + sub_mask.shape[0] / _PROFILE_ZOOM)
+        box = _content_box(sub_mask, offset, _PROFILE_ZOOM)
+        if box is None:
+            continue
+        # the crop must show its own label: a text line rect is taller than the
+        # glyph ink, so the letter's own rect is folded into the crop first
+        lx0, ly0, lx1, ly1 = letter.rect
+        box = (min(box[0], lx0), min(box[1], ly0), max(box[2], lx1), max(box[3], ly1))
+        # Pad for legibility but never past the block's own border, because that
+        # border is the separator and padding beyond it would graze the
+        # neighbouring panel.  The letter's own rect may stick out of the ink
+        # box (a text line bbox includes ascender space), so the allowance is
+        # widened to contain it -- the letter always belongs to this block.
+        allowed = (min(block_rect[0], lx0), min(block_rect[1], ly0),
+                   max(block_rect[2], lx1), max(block_rect[3], ly1))
+        allowed = (max(region[0], allowed[0]), max(region[1], allowed[1]),
+                   min(region[2], allowed[2]), min(region[3], allowed[3]))
+        box = (max(allowed[0], box[0] - _CROP_PAD),
+               max(allowed[1], box[1] - _CROP_PAD),
+               min(allowed[2], box[2] + _CROP_PAD),
+               min(allowed[3], box[3] + _CROP_PAD))
+        # the letter must sit inside its own crop
+        if not (box[0] - 1 <= lx0 and lx1 <= box[2] + 1
+                and box[1] - 1 <= ly0 and ly1 <= box[3] + 1):
+            continue
+        if box[2] - box[0] < 20 or box[3] - box[1] < 20:
+            continue
+        panels.append(Panel(letter=letter.text, rect=tuple(round(v, 2) for v in box),
+                            letter_rect=tuple(round(v, 2) for v in letter.rect),
+                            source=letter.source))
+
+    if len(panels) < 2:
+        return PanelSplit(
+            "review_required",
+            "检出了 %d 个子图字母，但留白分析无法把它们分成互不重叠的矩形，"
+            "为避免裁到相邻子图，保留整图。" % len(letters),
+            letters=letters)
+    panels.sort(key=lambda p: (round(p.rect[1] / 12.0), p.rect[0]))
+    overlap = _overlapping_pair(panels)
+    if overlap:
+        return PanelSplit(
+            "review_required",
+            "子图 %s 与 %s 的矩形互相重叠（实际是同一个版面块），保留整图待复核。"
+            % (overlap[0], overlap[1]),
+            letters=letters)
+    # independent geometric corroboration (never a source of letters)
+    for letter, verdict in _axes_corroboration(record, region, panels).items():
+        for panel in panels:
+            if panel.letter == letter:
+                panel.axes_groups = verdict["axes_groups_overlapping"]
+                panel.has_plot_axes = verdict["has_plot_axes"]
+    return PanelSplit("split", "", panels=panels, letters=letters)
+
+
+def _overlapping_pair(panels):
+    for i, first in enumerate(panels):
+        for second in panels[i + 1:]:
+            ax0, ay0, ax1, ay1 = first.rect
+            bx0, by0, bx1, by1 = second.rect
+            if min(ax1, bx1) - max(ax0, bx0) > 6 and min(ay1, by1) - max(ay0, by0) > 6:
+                return first.letter, second.letter
+    return None
+
+
+def _axes_corroboration(record, region, panels):
+    """Cross-check panels against ``backend.panels.build_panels``.
+
+    ``build_panels`` groups plot axes into panels and then **invents** a letter
+    for every group it cannot label (it reuses free alphabet letters), and it
+    never sees a panel that has no axes at all (a schematic, a diagram).  Its
+    letters are therefore unusable: on the eLife Figure 2 plate it returns three
+    boxes whose letters are "A"/"B"/"C" for what are really C, B and D, and it
+    misses the schematic panel entirely.
+
+    Its *geometric* output is still useful as independent corroboration, so it
+    is consumed here for exactly one purpose: counting how many of its
+    axis-derived regions fall inside each of our panels.  Nothing from it ever
+    becomes a letter, a name or a rectangle in the manifest.
+    """
+    try:
+        groups = build_panels(record, region)
+    except Exception:
+        return {}
+    result = {}
+    for panel in panels:
+        px0, py0, px1, py1 = panel.rect
+        hits = 0
+        for group in groups:
+            gx0, gy0, gx1, gy1 = group.rect
+            overlap_x = min(px1, gx1) - max(px0, gx0)
+            overlap_y = min(py1, gy1) - max(py0, gy0)
+            if overlap_x <= 0 or overlap_y <= 0:
+                continue
+            centre_x = (gx0 + gx1) / 2.0
+            centre_y = (gy0 + gy1) / 2.0
+            if px0 - 2 <= centre_x <= px1 + 2 and py0 - 2 <= centre_y <= py1 + 2:
+                hits += 1
+        result[panel.letter] = {"axes_groups_overlapping": hits,
+                                "has_plot_axes": hits > 0}
+    return result
+
+
+# --------------------------------------------------------------------------- #
 # rendering / manifest
 # --------------------------------------------------------------------------- #
 
@@ -435,6 +1080,7 @@ def _render(page, rect, target, zoom):
     if pixmap.width < 2 or pixmap.height < 2:
         raise RuntimeError("渲染结果尺寸过小（%dx%d）" % (pixmap.width, pixmap.height))
     pixmap.save(str(target))
+    return [pixmap.width, pixmap.height]
 
 
 def _pixel_geometry(rect, page_size, zoom):
@@ -480,6 +1126,58 @@ def _write_manifest(path, data):
     os.replace(temp, path)
 
 
+def _geometry(rect, page_size, zoom):
+    """Pixel bbox, YOLO box and crop size for one PDF-space rectangle."""
+    page_raster_size, bbox_px, bbox_yolo = _pixel_geometry(rect, page_size, zoom)
+    return page_raster_size, bbox_px, bbox_yolo
+
+def _panel_entry(panel, parent, parent_name, document, allocator, zoom, page):
+    """One manifest entry for a sub-figure cut out of ``parent``."""
+    page_size = [document.page(parent.page).width, document.page(parent.page).height]
+    page_raster_size, bbox_px, bbox_yolo = _geometry(panel.rect, page_size, zoom)
+    parent_stem = Path(parent_name).stem
+    stem = "%s-(%s)" % (parent_stem, panel.letter)
+    name = allocator.allocate(stem, ".png")
+    target = allocator.directory / name
+    entry = {
+        "figure_id": "%s-%s" % (parent.id, panel.letter.lower()),
+        "parent_id": parent.id,
+        "figure_number": parent.number,
+        "subfigure": "",
+        "panel_letter": panel.letter,
+        "supplement": parent.supplement or "",
+        "caption": parent.caption,
+        "caption_title": getattr(parent, "caption_title", "") or "",
+        "page": parent.page,
+        "layout": parent.layout,
+        "status": "extracted",
+        "png": name,
+        "parent_png": parent_name,
+        "rect": [round(value, 2) for value in panel.rect],
+        "letter_rect": [round(value, 2) for value in panel.letter_rect],
+        "letter_source": panel.source,
+        "axes_groups_overlapping": panel.axes_groups,
+        "has_plot_axes": panel.has_plot_axes,
+        "page_size": [round(value, 2) for value in page_size],
+        "page_raster_size_px": page_raster_size,
+        "bbox_px": bbox_px,
+        "bbox_yolo": bbox_yolo,
+        "png_size_px": None,
+        "reason": "",
+    }
+    try:
+        entry["png_size_px"] = _render(page, panel.rect, target, zoom)
+    except Exception as exc:
+        entry.update(status="failed", png=None,
+                     reason="渲染失败：%s（%s）" % (exc, type(exc).__name__))
+        try:
+            if target.exists():
+                target.unlink()
+        except OSError:
+            pass
+    return entry
+
+
 def _run(pdf_path, output_dir, zoom):
     pdf_path = Path(pdf_path).expanduser()
     output_dir = Path(output_dir).expanduser()
@@ -503,8 +1201,10 @@ def _run(pdf_path, output_dir, zoom):
     source_sha = _file_sha256(pdf_path)
     output_dir.mkdir(parents=True, exist_ok=True)
     allocator = NameAllocator(output_dir)
+    furniture = page_furniture(document)
     entries = []
     failed = []
+    panels_total = 0
 
     handle = pymupdf.open(pdf_path)
     try:
@@ -533,9 +1233,13 @@ def _run(pdf_path, output_dir, zoom):
                 "bbox_px": bbox_px,
                 "bbox_yolo": bbox_yolo,
                 "reason": "",
+                "panel_children": [],
+                "panel_status": "review_required",
+                "panel_reason": "尚未执行子图切分。",
             }
+            page = handle.load_page(figure.page - 1)
             try:
-                _render(handle.load_page(figure.page - 1), figure.rect, target, zoom)
+                entry["png_size_px"] = _render(page, figure.rect, target, zoom)
             except Exception as exc:
                 entry.update(status="failed", png=None,
                              reason="渲染失败：%s（%s）" % (exc, type(exc).__name__))
@@ -547,6 +1251,26 @@ def _run(pdf_path, output_dir, zoom):
                     except OSError:
                         pass
             entries.append(entry)
+            if entry["status"] != "extracted":
+                # no parent image means nothing to cut panels from
+                entry["panel_reason"] = "父图未成功渲染，未尝试子图切分。"
+                continue
+            split = split_panels(page, figure.rect, document.page(figure.page), furniture)
+            entry["panel_status"] = split.status
+            entry["panel_reason"] = split.reason
+            if split.status != "split":
+                continue
+            for panel in split.panels:
+                child = _panel_entry(panel, figure, name, document, allocator, zoom, page)
+                entries.append(child)
+                panels_total += 1
+                if child["status"] != "extracted":
+                    failed.append(child["figure_id"])
+                else:
+                    entry["panel_children"].append(child["figure_id"])
+            if not entry["panel_children"]:
+                entry["panel_status"] = "review_required"
+                entry["panel_reason"] = "所有子图裁剪都渲染失败，请复核该图版面。"
     finally:
         handle.close()
 
@@ -567,8 +1291,19 @@ def _run(pdf_path, output_dir, zoom):
             "bbox_px 是按 zoom 渲染整页 PDF 后的 0-based 像素坐标，原点左上；"
             "x_max/y_max 不包含在框内。bbox_yolo 按整页宽高归一化，字段顺序为中心 x、中心 y、宽、高。"
         ),
+        "manifest_schema": (
+            "父图条目含 png/rect/bbox_px/bbox_yolo 与 panel_status/panel_reason/"
+            "panel_children（子图 figure_id 列表）；子图条目额外含 parent_id、parent_png、"
+            "panel_letter、letter_rect、letter_source、png_size_px，rect 为子图自身的 PDF 矩形。"
+            "counts.figures 只计父图/独立图注，counts.panels 只计子图；"
+            "counts.extracted / review_required / failed 计全部条目（含子图）。"
+        ),
         "counts": {
-            "figures": len(entries),
+            "figures": sum(1 for entry in entries if not entry.get("parent_id")),
+            "panels": panels_total,
+            "parent_extracted": sum(1 for entry in entries
+                                    if not entry.get("parent_id")
+                                    and entry["status"] == "extracted"),
             "extracted": extracted,
             "review_required": review,
             "failed": len(failed),
@@ -580,14 +1315,31 @@ def _run(pdf_path, output_dir, zoom):
     manifest_path = output_dir / manifest_name
     _write_manifest(manifest_path, manifest)
 
-    print("%s：%d 页，%d 个图注" % (pdf_path.name, document.page_count, len(entries)))
+    print("%s：%d 页，%d 个父图，%d 个子图"
+          % (pdf_path.name, document.page_count,
+             manifest["counts"]["figures"], panels_total))
     for entry in entries:
+        if entry.get("parent_id"):
+            if entry["status"] == "extracted":
+                print("  [子图]    %s %s  第 %d 页  %s  %s"
+                      % (entry["figure_number"], "(%s)" % entry["panel_letter"],
+                         entry["page"], entry["png"], entry["png_size_px"]))
+            else:
+                print("  [子图失败] %s (%s) 第 %d 页  %s"
+                      % (entry["figure_number"], entry["panel_letter"],
+                         entry["page"], entry["reason"]))
+            continue
         if entry["status"] == "extracted":
             print("  [提取]    图 %s%s%s  第 %d 页  %s"
                   % (entry["figure_number"],
                      entry["subfigure"] or "",
                      "-supplement %s" % entry["supplement"] if entry["supplement"] else "",
                      entry["page"], entry["png"]))
+            if entry["panel_status"] == "split":
+                print("            子图：%s" % "、".join(entry["panel_children"]))
+            else:
+                print("            未切分子图（%s）：%s"
+                      % (entry["panel_status"], entry["panel_reason"]))
         elif entry["status"] == "review_required":
             print("  [待复核]  图 %s%s  第 %d 页  未定位图形区域"
                   % (entry["figure_number"], entry["subfigure"] or "", entry["page"]))
@@ -598,6 +1350,155 @@ def _run(pdf_path, output_dir, zoom):
 
     if failed:
         raise ExtractionError("%d 个图表未能渲染，详见清单。" % len(failed))
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+# enrich an existing manifest with sub-figures only
+# --------------------------------------------------------------------------- #
+
+class _ParentRef:
+    """Minimal parent-figure view a panel entry needs."""
+
+    def __init__(self, entry):
+        self.id = entry.get("figure_id")
+        self.number = entry.get("figure_number")
+        self.supplement = entry.get("supplement") or ""
+        self.caption = entry.get("caption") or ""
+        self.caption_title = entry.get("caption_title") or ""
+        self.page = int(entry.get("page") or 0)
+        self.layout = entry.get("layout") or "unknown"
+
+
+def _enrich_manifest(pdf_path, output_dir, zoom):
+    """Add sub-figure entries to an existing manifest, leaving parents intact.
+
+    Every parent record and every existing PNG is preserved byte for byte; only
+    the compatibility fields ``panel_status`` / ``panel_reason`` /
+    ``panel_children`` are added, and child entries are appended.  Existing
+    files are never replaced -- a name already on disk gets a ``_2`` suffix.
+    """
+    pdf_path = Path(pdf_path).expanduser()
+    output_dir = Path(output_dir).expanduser()
+    manifest_path = output_dir / (MANIFEST_STEM + ".json")
+    if not manifest_path.is_file():
+        raise ExtractionError("没有可补充的清单：%s" % manifest_path)
+    if not pdf_path.is_file():
+        raise ExtractionError("输入 PDF 不存在：%s" % pdf_path)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ExtractionError("无法读取清单 %s：%s" % (manifest_path, exc)) from exc
+
+    expected_sha = manifest.get("source_pdf_sha256")
+    if not expected_sha:
+        raise ExtractionError("清单缺少源 PDF 校验值，无法安全补充子图：%s" % manifest_path)
+    actual_sha = _file_sha256(pdf_path)
+    if actual_sha.lower() != str(expected_sha).lower():
+        raise ExtractionError(
+            "输入 PDF 与清单记录的源文件不一致，未修改清单或图片：%s" % pdf_path)
+
+    try:
+        document = load_document(pdf_path)
+    except Exception as exc:
+        raise ExtractionError("无法读取 PDF：%s（%s: %s）"
+                              % (pdf_path, type(exc).__name__, exc)) from exc
+
+    allocator = NameAllocator(output_dir)
+    furniture = page_furniture(document)
+    old_entries = manifest.get("figures") or []
+    parents = [entry for entry in old_entries if not entry.get("parent_id")]
+    existing_children = [entry for entry in old_entries if entry.get("parent_id")]
+    already = {}
+    for child in existing_children:
+        already.setdefault(child.get("parent_id"), []).append(child)
+    entries = list(parents)
+
+    added = []
+    skipped = []
+    taken_ids = {child.get("figure_id") for child in existing_children}
+    handle = pymupdf.open(pdf_path)
+    try:
+        for entry in parents:
+            name = entry.get("png")
+            rect = entry.get("rect")
+            prior = already.get(entry.get("figure_id")) or []
+            if prior and all((output_dir / str(child.get("png"))).is_file() for child in prior):
+                # already enriched by an earlier run: keep it byte for byte
+                entries.extend(prior)
+                continue
+            if not name or not rect or entry.get("status") != "extracted":
+                entry["panel_status"] = "review_required"
+                entry["panel_reason"] = "父图没有可用的裁剪矩形，未尝试子图切分。"
+                entry["panel_children"] = []
+                continue
+            if not (output_dir / name).is_file():
+                entry["panel_status"] = "review_required"
+                entry["panel_reason"] = "父图 PNG 不在目录中，未尝试子图切分。"
+                entry["panel_children"] = []
+                skipped.append(name)
+                continue
+            page_number = int(entry.get("page") or 0)
+            if not (1 <= page_number <= document.page_count):
+                entry["panel_status"] = "review_required"
+                entry["panel_reason"] = "清单中的页码超出 PDF 范围。"
+                entry["panel_children"] = []
+                continue
+            raw_page = handle.load_page(page_number - 1)
+            split = split_panels(raw_page, tuple(rect), document.page(page_number), furniture)
+            entry["panel_status"] = split.status
+            entry["panel_reason"] = split.reason
+            children = []
+            for panel in split.panels:
+                child = _panel_entry(panel, _ParentRef(entry), name, document,
+                                     allocator, zoom, raw_page)
+                if child["figure_id"] in taken_ids:
+                    child["figure_id"] = child["figure_id"] + "-2"
+                taken_ids.add(child["figure_id"])
+                added.append(child)
+                if child["status"] == "extracted":
+                    children.append(child["figure_id"])
+            entry["panel_children"] = children
+            if split.status == "split" and not children:
+                entry["panel_status"] = "review_required"
+                entry["panel_reason"] = "所有子图裁剪都渲染失败，请复核该图版面。"
+    finally:
+        handle.close()
+
+    entries.extend(added)
+    manifest["figures"] = entries
+    manifest["tool"] = "extract_figures"
+    manifest["version"] = TOOL_VERSION
+    counts = manifest.setdefault("counts", {})
+    counts["figures"] = sum(1 for entry in entries if not entry.get("parent_id"))
+    counts["panels"] = sum(1 for entry in entries if entry.get("parent_id"))
+    counts["parent_extracted"] = sum(
+        1 for entry in entries
+        if not entry.get("parent_id") and entry.get("status") == "extracted")
+    counts["extracted"] = sum(1 for entry in entries if entry.get("status") == "extracted")
+    counts["review_required"] = sum(
+        1 for entry in entries if entry.get("status") == "review_required")
+    counts["failed"] = sum(1 for entry in entries if entry.get("status") == "failed")
+    _write_manifest(manifest_path, manifest)
+
+    print("已为 %s 补充子图：新增 %d 个子图，保留 %d 个父图记录"
+          % (manifest_path.name, len(added), counts["figures"]))
+    for child in added:
+        if child["status"] == "extracted":
+            print("  [子图]    %s (%s)  第 %s 页  %s  %s"
+                  % (child["figure_number"], child["panel_letter"], child["page"],
+                     child["png"], child["png_size_px"]))
+        else:
+            print("  [子图失败] %s (%s)  第 %s 页  %s"
+                  % (child["figure_number"], child["panel_letter"], child["page"],
+                     child["reason"]))
+    for entry in parents:
+        if entry.get("panel_status") != "split":
+            print("  [未切分] 图 %s  第 %s 页  %s"
+                  % (entry.get("figure_number"), entry.get("page"),
+                     entry.get("panel_reason") or ""))
+    if skipped:
+        print("  跳过（父图 PNG 缺失）：%s" % "、".join(skipped))
     return 0
 
 
@@ -620,6 +1521,9 @@ def _build_parser():
                         help="输出目录（不存在时自动创建）")
     parser.add_argument("--zoom", type=float, default=DEFAULT_ZOOM, metavar="N",
                         help="PNG 渲染倍率，默认 %(default)s（约 144 dpi）")
+    parser.add_argument("--enrich-existing", action="store_true",
+                        help="只向输出目录已有的 manifest.json 追加子图信息，"
+                             "父图记录与已有 PNG 一律不改")
     return parser
 
 
@@ -631,6 +1535,8 @@ def main(argv=None):
     if args.zoom > 8:
         parser.error("--zoom 过大（上限 8）")
     try:
+        if args.enrich_existing:
+            return _enrich_manifest(args.pdf, args.output, args.zoom)
         return _run(args.pdf, args.output, args.zoom)
     except ExtractionError as exc:
         print("错误：%s" % exc, file=sys.stderr)

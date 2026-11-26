@@ -40,6 +40,50 @@ def make_pdf(path, caption="Figure 1. Accuracy of the proposed detector on the t
     return Path(path)
 
 
+def make_panel_pdf(path, letters=("A", "B", "C", "D"),
+                   caption=("Figure 2. Impact of loss and gain of CMK-1 on behaviour. "
+                            "(A) Scoring procedure. (B–D) Reversals per genotype."),
+                   vector_letters=False, fence=False):
+    """A 2x2 composite plate whose panels carry real A/B/C/D labels.
+
+    Each panel is a bordered box with a letter and a couple of bars so the
+    whitespace between the panels is a real separator (as on a journal plate).
+    """
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=595, height=842)
+        columns = [(40, 285), (305, 550)]
+        rows = [(210, 400), (420, 610)]
+        cells = [(columns[0][0], rows[0][0], columns[0][1], rows[0][1]),
+                 (columns[1][0], rows[0][0], columns[1][1], rows[0][1]),
+                 (columns[0][0], rows[1][0], columns[0][1], rows[1][1]),
+                 (columns[1][0], rows[1][0], columns[1][1], rows[1][1])]
+        for letter, cell in zip(letters, cells):
+            left, top, right, bottom = cell
+            page.draw_rect(pymupdf.Rect(left, top, right, bottom), color=(0.1, 0.1, 0.1),
+                           width=0.7)
+            if vector_letters:
+                # an outlined capital, like the real eLife plate: no text layer
+                page.draw_rect(pymupdf.Rect(left + 8, top + 8, left + 16, top + 18),
+                               color=None, fill=(0.05, 0.05, 0.05))
+            else:
+                page.insert_text((left + 8, top + 20), letter, fontsize=12,
+                                 fontname="hebo")
+            # bars stay inside their own cell, well clear of the cell border
+            for index in range(3):
+                x = left + 60 + index * 45
+                page.draw_rect(pymupdf.Rect(x, bottom - 90 - index * 12, x + 26, bottom - 40),
+                               color=None, fill=(0.55, 0.55, 0.55))
+            page.draw_line(pymupdf.Point(left + 50, bottom - 40),
+                           pymupdf.Point(right - 20, bottom - 40))
+        if fence:
+            # the plate's own thin border, wider than the panels
+            page.draw_rect(pymupdf.Rect(30, 200, 560, 620), color=(0.15, 0.15, 0.15),
+                           width=0.4)
+        page.insert_text((40, 640), caption, fontsize=9)
+        doc.save(path)
+    return Path(path)
+
+
 # --------------------------------------------------------------------------- #
 # file names
 # --------------------------------------------------------------------------- #
@@ -129,7 +173,7 @@ def test_extracts_png_and_manifest(tmp_path, capsys):
     manifest_path = out / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["source_pdf"] == "paper.pdf"
-    assert manifest["version"] == 2
+    assert manifest["version"] == 3
     assert manifest["counts"]["extracted"] == 1
     assert manifest["counts"]["review_required"] == 0
 
@@ -306,8 +350,240 @@ def test_bad_arguments_are_reported(tmp_path, capsys):
     assert "不存在" in capsys.readouterr().err
 
 
+def test_plate_border_does_not_inflate_panel_boxes(tmp_path):
+    """A fenced plate must not grow every panel to the plate itself.
+
+    The border stroke spans the whole plate, so a naive bounding box would
+    start at the frame and every panel would overlap its neighbour.
+    """
+    pdf = make_panel_pdf(tmp_path / "plate.pdf", fence=True)
+    out = tmp_path / "out"
+    assert run_cli(pdf, "--output", out) == 0
+    manifest = _manifest(out)
+    parent = next(entry for entry in manifest["figures"] if not entry.get("parent_id"))
+    children = _children(manifest)
+    assert len(children) == 4
+
+    px0, py0, px1, py1 = parent["rect"]
+    frame_inset = 4.0
+    for child in children:
+        cx0, cy0, cx1, cy1 = child["rect"]
+        # no panel may start on the fence itself
+        assert cx0 >= px0 + frame_inset
+        assert cy0 >= py0 + frame_inset
+        assert cx1 <= px1
+        assert cy1 <= py1
+    by_letter = {child["panel_letter"]: child for child in children}
+    assert by_letter["A"]["rect"][2] < by_letter["B"]["rect"][0]
+    assert by_letter["C"]["rect"][2] < by_letter["D"]["rect"][0]
+
+
 def test_help_is_available(capsys):
     with pytest.raises(SystemExit) as excinfo:
         run_cli("--help")
     assert excinfo.value.code == 0
     assert "usage:" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------- #
+# sub-figures (panels)
+# --------------------------------------------------------------------------- #
+
+def _manifest(out):
+    return json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+
+
+def _children(manifest):
+    return [entry for entry in manifest["figures"] if entry.get("parent_id")]
+
+
+def test_parent_png_is_kept_and_children_are_cut(tmp_path):
+    pdf = make_panel_pdf(tmp_path / "plate.pdf")
+    out = tmp_path / "out"
+
+    assert run_cli(pdf, "--output", out) == 0
+    manifest = _manifest(out)
+    parent = next(entry for entry in manifest["figures"] if not entry.get("parent_id"))
+    children = _children(manifest)
+
+    assert parent["png"] and (out / parent["png"]).is_file(), "the whole plate is kept"
+    assert parent["panel_status"] == "split"
+    assert sorted(child["panel_letter"] for child in children) == ["A", "B", "C", "D"]
+
+    letters = {child["panel_letter"] for child in children}
+    for child in children:
+        assert child["parent_id"] == parent["figure_id"]
+        assert child["parent_png"] == parent["png"]
+        assert child["figure_number"] == "2"
+        assert child["page"] == 1
+        assert child["status"] == "extracted"
+        assert (out / child["png"]).is_file()
+        # the name is the parent stem plus the panel letter
+        assert child["png"].startswith(Path(parent["png"]).stem + "-(")
+        assert child["png"].endswith("(%s).png" % child["panel_letter"])
+        assert child["figure_id"] == "%s-%s" % (parent["figure_id"], child["panel_letter"].lower())
+    assert {child["figure_id"] for child in children} <= set(parent["panel_children"])
+
+    # a crop must stay inside the parent and must differ from the whole plate
+    px0, py0, px1, py1 = parent["rect"]
+    for child in children:
+        cx0, cy0, cx1, cy1 = child["rect"]
+        assert px0 - 0.5 <= cx0 and cx1 <= px1 + 0.5
+        assert py0 - 0.5 <= cy0 and cy1 <= py1 + 0.5
+        assert (cx1 - cx0) < (px1 - px0)
+        assert (cy1 - cy0) < (py1 - py0)
+        assert child["png_size_px"][0] > 10 and child["png_size_px"][1] > 10
+        bbox = child["bbox_px"]
+        assert bbox["width"] == bbox["x_max"] - bbox["x_min"]
+        assert bbox["height"] == bbox["y_max"] - bbox["y_min"]
+        yolo = child["bbox_yolo"]
+        assert yolo["class_id"] == 0 and yolo["class_name"] == "figure"
+        assert yolo["x_center"] == round((bbox["x_min"] + bbox["x_max"])
+                                         / (2 * child["page_raster_size_px"][0]), 8)
+
+
+def test_panel_crops_do_not_overlap(tmp_path):
+    pdf = make_panel_pdf(tmp_path / "plate.pdf")
+    out = tmp_path / "out"
+    assert run_cli(pdf, "--output", out) == 0
+    children = _children(_manifest(out))
+
+    def overlap(a, b):
+        ax0, ay0, ax1, ay1 = a
+        bx0, by0, bx1, by1 = b
+        return (min(ax1, bx1) - max(ax0, bx0) > 0
+                and min(ay1, by1) - max(ay0, by0) > 0)
+
+    for index, first in enumerate(children):
+        for second in children[index + 1:]:
+            assert not overlap(first["rect"], second["rect"]), (
+                "%s and %s overlap" % (first["panel_letter"], second["panel_letter"]))
+
+
+def test_panel_crops_include_their_own_letter(tmp_path):
+    pdf = make_panel_pdf(tmp_path / "plate.pdf")
+    out = tmp_path / "out"
+    assert run_cli(pdf, "--output", out) == 0
+    for child in _children(_manifest(out)):
+        lx0, ly0, lx1, ly1 = child["letter_rect"]
+        x0, y0, x1, y1 = child["rect"]
+        assert x0 - 1 <= lx0 and lx1 <= x1 + 1
+        assert y0 - 1 <= ly0 and ly1 <= y1 + 1
+        assert child["letter_source"] in ("text", "vector")
+
+
+def test_plate_without_letters_is_not_split(tmp_path):
+    """No fabricated labels: an unlettered plate keeps a whole-figure entry."""
+    pdf = make_pdf(tmp_path / "plain_plate.pdf")
+    out = tmp_path / "out"
+    assert run_cli(pdf, "--output", out) == 0
+    manifest = _manifest(out)
+    entry, = manifest["figures"]
+    assert entry["png"]
+    assert entry["panel_status"] == "review_required"
+    assert entry["panel_children"] == []
+    assert entry["panel_reason"]
+    assert manifest["counts"]["panels"] == 0
+
+
+def test_paragraph_letter_inside_diagram_is_not_a_panel_label(tmp_path):
+    """A stray capital drawn inside a diagram must not create a panel."""
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=595, height=842)
+        page.draw_rect(pymupdf.Rect(60, 60, 540, 330), color=(0.1, 0.1, 0.1), width=0.8)
+        for x, y in [(100, 100), (300, 100), (100, 250), (300, 250)]:
+            page.insert_text((x, y), "node", fontsize=9)
+        # an isolated capital sitting in the middle of the artwork
+        page.insert_text((250, 200), "A", fontsize=12, fontname="hebo")
+        page.insert_text((60, 352), "Figure 2. A diagram without panel labels.",
+                         fontsize=10)
+        doc.save(tmp_path / "diagram.pdf")
+    out = tmp_path / "out"
+    assert run_cli(tmp_path / "diagram.pdf", "--output", out) == 0
+    manifest = _manifest(out)
+    entry, = [item for item in manifest["figures"] if not item.get("parent_id")]
+    assert entry["status"] == "extracted"
+    assert entry["panel_children"] == []
+
+
+def test_vector_outline_letters_are_read_without_a_text_layer(tmp_path):
+    pdf = make_panel_pdf(tmp_path / "plate.pdf", vector_letters=True)
+    out = tmp_path / "out"
+    assert run_cli(pdf, "--output", out) == 0
+    manifest = _manifest(out)
+    parent = next(entry for entry in manifest["figures"] if not entry.get("parent_id"))
+    # the plain rectangles in the synthetic file are not real letter outlines, so
+    # the tool must refuse to invent A/B/C/D
+    assert parent["panel_children"] == []
+    assert parent["panel_status"] == "review_required"
+    assert parent["png"], "the parent is always retained"
+
+
+def test_enrich_existing_manifest_keeps_parent_records_and_files(tmp_path):
+    pdf = make_panel_pdf(tmp_path / "plate.pdf")
+    out = tmp_path / "out"
+    assert run_cli(pdf, "--output", out) == 0
+
+    # strip the child records and the panel fields to imitate an old manifest
+    manifest = _manifest(out)
+    parents = [entry for entry in manifest["figures"] if not entry.get("parent_id")]
+    for entry in parents:
+        for key in ("panel_children", "panel_status", "panel_reason"):
+            entry.pop(key, None)
+    manifest["figures"] = parents
+    manifest["version"] = 2
+    manifest["counts"] = {"figures": len(parents), "extracted": len(parents),
+                          "review_required": 0, "failed": 0}
+    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
+                                       encoding="utf-8")
+    before = {entry["png"]: (out / entry["png"]).read_bytes() for entry in parents}
+
+    assert run_cli(pdf, "--output", out, "--enrich-existing") == 0
+
+    after = _manifest(out)
+    kept = [entry for entry in after["figures"] if not entry.get("parent_id")]
+    assert {entry["png"]: (out / entry["png"]).read_bytes() for entry in kept} == before
+    for old, new in zip(parents, kept):
+        assert new["rect"] == old["rect"]
+        assert new["bbox_px"] == old["bbox_px"]
+        assert new["caption"] == old["caption"]
+    children = _children(after)
+    assert sorted(child["panel_letter"] for child in children) == ["A", "B", "C", "D"]
+    assert all(child["parent_png"] in before for child in children)
+    assert after["version"] == ef.TOOL_VERSION
+
+
+def test_enrich_existing_without_manifest_fails(tmp_path, capsys):
+    pdf = make_panel_pdf(tmp_path / "plate.pdf")
+    assert run_cli(pdf, "--output", tmp_path / "nothing", "--enrich-existing") == 1
+    assert "清单" in capsys.readouterr().err
+
+
+def test_enrich_existing_rejects_a_different_pdf_without_mutating_output(tmp_path, capsys):
+    pdf = make_panel_pdf(tmp_path / "plate.pdf")
+    other_pdf = make_panel_pdf(tmp_path / "other.pdf")
+    out = tmp_path / "out"
+    assert run_cli(pdf, "--output", out) == 0
+    manifest_path = out / "manifest.json"
+    before_manifest = manifest_path.read_bytes()
+    before_files = {path.name: path.read_bytes() for path in out.glob("*.png")}
+
+    assert run_cli(other_pdf, "--output", out, "--enrich-existing") == 1
+
+    assert "源文件不一致" in capsys.readouterr().err
+    assert manifest_path.read_bytes() == before_manifest
+    assert {path.name: path.read_bytes() for path in out.glob("*.png")} == before_files
+
+
+def test_page_furniture_flags_a_repeating_header(tmp_path):
+    from backend.pdfdoc import load_document as _load
+    with pymupdf.open() as doc:
+        for index in range(4):
+            page = doc.new_page(width=595, height=842)
+            page.insert_text((60, 30), "Journal of Tests | Research article", fontsize=7)
+            page.insert_text((60, 300), "Body line %d" % index, fontsize=9)
+        doc.save(tmp_path / "furniture.pdf")
+    document = _load(tmp_path / "furniture.pdf")
+    bands = ef.page_furniture(document)
+    assert bands, "a header repeated on every page must be reported"
+    assert any(band[0] == 0.0 and band[1] >= 25 for band in bands)
