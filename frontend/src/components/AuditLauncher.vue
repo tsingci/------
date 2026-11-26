@@ -229,37 +229,40 @@ function openSettings() {
       </button>
     </div>
 
-    <div class="opts">
-      <div class="field">
-        <label class="label">供应商（可选）</label>
-        <div class="select-wrap">
-          <select v-model="providerId" class="select">
-            <option v-for="o in providerOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+    <details class="advanced-options">
+      <summary>核验设置 <span>供应商与 AI 选项</span></summary>
+      <div class="opts">
+        <div class="field">
+          <label class="label">供应商（可选）</label>
+          <div class="select-wrap">
+            <select v-model="providerId" class="select">
+              <option v-for="o in providerOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+            <button class="btn btn-ghost btn-sm icon-btn" title="刷新供应商" @click="refreshProviders">
+              <span v-if="providersState.loading" class="spin" />
+              <AppIcon v-else name="refresh" :size="14" />
+            </button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="audit-mode">核验方式</label>
+          <select id="audit-mode" v-model="mode" class="select">
+            <option value="auto">自动让 AI 先判断</option>
+            <option value="manual">先停下来问我</option>
+            <option value="ai_only">纯 AI 判断 · 测试</option>
           </select>
-          <button class="btn btn-ghost btn-sm icon-btn" title="刷新供应商" @click="refreshProviders">
-            <span v-if="providersState.loading" class="spin" />
-            <AppIcon v-else name="refresh" :size="14" />
-          </button>
+        </div>
+        <div v-if="mode === 'ai_only'" class="field">
+          <label class="label" for="ai-page">PDF 页码（可选）</label>
+          <input id="ai-page" v-model="analysisPage" type="number" min="1" step="1"
+            class="select" placeholder="留空时核验识别到的图表页" />
+        </div>
+        <div v-if="mode === 'ai_only'" class="field">
+          <label class="label" for="ai-focus">核验目标（可选）</label>
+          <input id="ai-focus" v-model="analysisFocus" maxlength="100" class="select" placeholder="例如 Figure 2B" />
         </div>
       </div>
-      <div class="field">
-        <label class="label" for="audit-mode">核验方式</label>
-        <select id="audit-mode" v-model="mode" class="select">
-          <option value="auto">自动让 AI 先判断</option>
-          <option value="manual">先停下来问我</option>
-          <option value="ai_only">纯 AI 判断 · 测试</option>
-        </select>
-      </div>
-      <div v-if="mode === 'ai_only'" class="field">
-        <label class="label" for="ai-page">PDF 页码（可选）</label>
-        <input id="ai-page" v-model="analysisPage" type="number" min="1" step="1"
-          class="select" placeholder="留空时核验识别到的图表页" />
-      </div>
-      <div v-if="mode === 'ai_only'" class="field">
-        <label class="label" for="ai-focus">核验目标（可选）</label>
-        <input id="ai-focus" v-model="analysisFocus" maxlength="100" class="select" placeholder="例如 Figure 2B" />
-      </div>
-    </div>
+    </details>
 
     <p v-if="providersState.error && !providers.length" class="note warn">
       <AppIcon name="alert" :size="13" />
@@ -286,7 +289,7 @@ function openSettings() {
       <span class="hint">{{ progress >= 100 ? '已上传，等待后台排队…' : '正在上传 ' + progress + '%' }}</span>
     </div>
 
-    <div class="actions">
+    <div class="actions primary-actions">
       <input ref="bundleInput" type="file" accept="application/json,.json" hidden @change="importBundle" />
       <button class="btn btn-primary start" :disabled="!canStart" @click="start">
         <span v-if="starting" class="spin" />
@@ -296,6 +299,9 @@ function openSettings() {
       <button class="btn" :disabled="importing || starting || demoStarting" @click="bundleInput?.click()">
         {{ importing ? '正在导入…' : '导入 JSON' }}
       </button>
+    </div>
+
+    <div class="actions demo-actions">
       <button class="btn demo" :disabled="demoStarting || starting" @click="startDemo('original')">
         <span v-if="demoStarting" class="spin" />
         <AppIcon v-else name="sparkles" :size="14" />
@@ -337,6 +343,19 @@ function openSettings() {
 
 <style scoped>
 .launcher { display: flex; flex-direction: column; gap: 10px; }
+.advanced-options {
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2);
+}
+.advanced-options summary {
+  display: flex; align-items: center; gap: 8px; padding: 9px 11px;
+  cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text);
+}
+.advanced-options summary span { font-weight: 400; color: var(--muted); }
+.advanced-options[open] .opts { padding: 0 10px 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.primary-actions .start { flex: 1 1 180px; }
+.demo-actions { padding-top: 2px; border-top: 1px solid var(--border); }
+.demo-actions .btn { min-height: 32px; font-size: 12px; }
 .comparison-demos { border-top: 1px solid var(--border); padding-top: 12px; }
 .comparison-demos h3 { font-size: 14px; color: var(--text); }
 .comparison-demos p, .comparison-grid article > span {
