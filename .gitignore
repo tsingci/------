@@ -1,4 +1,4 @@
-# Local state, model credentials and generated outputs
+# Local state and credentials
 .runtime/
 .env
 .env.*
@@ -6,21 +6,33 @@
 *.key
 *.sqlite3
 *.sqlite3-*
+
+# Python and test caches
 __pycache__/
+*.py[cod]
 .pytest_cache/
 .venv/
+
+# Frontend dependencies and generated assets
 node_modules/
 dist/
+/frontend/public/pdfjs/
+/frontend/.tmp/
 
-# Third-party data, downloaded publications and local downloads
+# Third-party research data and generated run outputs
 /数据集/
 /论文/
+/outputs/
+/extracted/
 *.download
 
-# Local logs and tools
+# Local workspace settings, previews, and temporary files
+.vscode/
+/_preview_final/
+/_preview_original/
+/_check_final.json
+/_fill_form.py
+~$*
 *.log
 .DS_Store
 Thumbs.db
-/frontend/public/pdfjs/
-/frontend/.tmp/
-/outputs/chartaudit-demo-20261125/

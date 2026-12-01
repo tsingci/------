@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chartaudit"
+version = "1.0.0"
+description = "本地 CLI：科研论文图表与 XLSX 源数据核验（accuracy-first）"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "PyMuPDF>=1.24",
+    "Pillow>=10.0",
+    "openpyxl>=3.1",
+    "numpy>=1.26",
+    "opencv-python>=4.8",
+    "rapidocr-onnxruntime>=1.4.4,<2",
+]
+
+[project.scripts]
+chartaudit = "chartaudit.cli:main"
+
+[tool.setuptools]
+packages = ["chartaudit", "backend"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
