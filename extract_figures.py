@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Standalone CLI: export every figure of a paper PDF as PNG plus a JSON manifest.
+"""Standalone CLI: export captioned PDF figures and tables plus a JSON manifest.
 
     python extract_figures.py paper.pdf --output extracted/
 
@@ -16,11 +16,11 @@ a command-line export needs:
   an artwork region -- no guessed PNG is produced for them.
 
 Sub-figures (panels) are cut out of a retained parent figure, never replacing
-it.  A panel exists only where the PDF itself carries a real panel letter
-(``A``/``B``/``C`` ... as a text glyph or as a vector glyph outline); the plate
-is then partitioned on whitespace so a crop can never include the neighbouring
-panel.  When the letters or the separators are missing or ambiguous the parent
-figure is kept and the split is reported for review instead of being guessed.
+it. Panel labels are read from PDF text or vector outlines first, with raster
+OCR as a fallback. A recursive whitespace cut then handles regular and
+asymmetric arrangements. When the labels or boundaries are ambiguous the
+parent figure is kept and the split is reported for review instead of being
+guessed.
 
 Reading is read-only: the source PDF is never modified, no web/audit pipeline
 is imported, and only the requested output directory/files are created.
@@ -29,6 +29,7 @@ is imported, and only the requested output directory/files are created.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -36,11 +37,16 @@ import os
 import re
 import sys
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pymupdf
+
+try:
+    import cv2
+except ImportError:  # projection still works without OpenCV
+    cv2 = None
 
 try:  # optional: only sub-figure splitting needs a pixel profile
     import numpy as np
@@ -53,25 +59,26 @@ from backend.panels import build_panels
 from backend.pdfdoc import (
     CAPTION_RE,
     TABLE_CAPTION_RE,
+    _detect_columns,
+    _is_prose_mention,
     _LOW_CONFIDENCE,
     _looks_like_caption,
     load_document,
     number_slug,
 )
 
-TOOL_VERSION = 3
+TOOL_VERSION = 5
 #: Bumped separately: the on-disk manifest keeps its old ``version`` so the
 #: legacy viewer / ``--enrich-existing`` stay compatible, while the new
 #: location/export fields are advertised by ``schema_extension``.
-SCHEMA_EXTENSION = 4
+SCHEMA_EXTENSION = 5
 DEFAULT_ZOOM = 2.0
 MANIFEST_STEM = "manifest"
 TITLE_MAX = 80
 STEM_MAX = 120
 
-#: Panel glyph detection: a panel letter is one bold capital in the top-left
-#: corner of its panel, drawn either as text or as a filled vector outline.
-_PANEL_LETTERS = "ABCDEFGHIJ"
+#: Panel glyph detection reads PDF text, vector outlines, and raster OCR.
+_PANEL_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 #: Raster zoom used to profile a plate; low zoom is enough for whitespace.
 _PROFILE_ZOOM = 3.0
 #: Raster zoom used to fingerprint a letter outline.
@@ -329,9 +336,11 @@ def figure_title(document, figure):
     if page is not None:
         line = next((item for item in page.lines if item.number == figure.caption_line), None)
     if line is not None:
-        title = _caption_title(_join_caption_lines(line, page.lines))
-        if title:
-            return title
+        joined = _join_caption_lines(line, page.lines)
+        # A PDF can store “Fig. 1.” on its own text span beside the actual
+        # title. In that case use the recovered caption for the filename.
+        if _strip_caption_label(joined):
+            return _caption_title(joined)
     title = _caption_title(figure.caption)
     return title or "Figure %s" % figure.number
 
@@ -420,7 +429,8 @@ def _review_candidates(document, zoom):
             body = (match.group(4) or "").strip()
             if len(body) < 4 or len(line.text) > 400:
                 continue
-            if not _looks_like_caption(line.text, len(page.drawings)):
+            if (_is_prose_mention(line.text)
+                    or not _looks_like_caption(line.text, len(page.drawings))):
                 continue
             if re.match(r"^-?\s*(?:figure\s*)?supplement\s*[0-9]+\s*[).:：、\-—]", body, re.I):
                 # "Figure 2 - figure supplement 1)." -- a cross-reference
@@ -493,6 +503,7 @@ class PanelLetter:
     rect: tuple                    # x0, y0, x1, y1 in points
     source: str                    # "text" | "vector"
     score: float = 1.0             # similarity against the glyph template
+    title_attached: bool = False    # OCR read a title after the parenthesized tag
 
     @property
     def center(self):
@@ -515,11 +526,23 @@ class Panel:
 class PanelSplit:
     """Why a parent figure was or was not split, with the panels that were."""
 
-    def __init__(self, status, reason, panels=None, letters=None):
+    def __init__(self, status, reason, panels=None, letters=None, evidence=None):
         self.status = status       # "split" | "review_required"
         self.reason = reason
         self.panels = panels or []
         self.letters = letters or []
+        self.evidence = evidence
+
+    def manifest_fields(self):
+        return {
+            "panel_status": self.status,
+            "panel_reason": self.reason,
+            "panel_confidence": (
+                None if any(panel.source == "ai" for panel in self.panels)
+                else self.evidence["score"] if self.evidence else 0.0
+            ),
+            "panel_evidence": self.evidence,
+        }
 
 
 _GLYPH_TEMPLATES = None
@@ -612,7 +635,7 @@ def _text_panel_letters(record, region):
                 and region[1] - 2 <= rect[1] and rect[3] <= region[3] + 2):
             continue
         sizes = [span.get("size") or 0.0 for span in (line.spans or [])]
-        if sizes and max(sizes) > 40:
+        if sizes and (max(sizes) > 40 or max(sizes) < 6.0):
             continue
         out.append(PanelLetter(text=text, rect=tuple(rect), source="text"))
     return out
@@ -671,12 +694,136 @@ def _vector_panel_letters(raw_page, record, region):
     return out
 
 
-def detect_panel_letters(raw_page, record, region):
+def _caption_panel_hints(caption):
+    """Panel letters mentioned in the caption; hints never create labels."""
+    normalized = unicodedata.normalize("NFKC", caption or "").upper()
+    hints = set()
+    for first, last in re.findall(
+            r"[\[(]\s*([A-Z])\s*[\])]\s*(?:[-–—−]|TO|至)\s*[\[(]\s*([A-Z])\s*[\])]",
+            normalized):
+        if first <= last:
+            hints.update(chr(code) for code in range(ord(first), ord(last) + 1))
+    for match in re.finditer(r"(?<!\w)[\(\[]([^()\[\]]{1,32})[\)\]]", normalized):
+        body = match.group(1).strip()
+        if not re.fullmatch(r"[A-Z](?:\s*(?:[,;/]|[-–—])\s*[A-Z])*", body):
+            continue
+        letters = re.findall(r"[A-Z]", body)
+        hints.update(letters)
+        for first, last in zip(letters, letters[1:]):
+            if re.search(re.escape(first) + r"\s*[-–—]\s*" + re.escape(last), body):
+                start, end = ord(first), ord(last)
+                if start <= end and end - start <= 25:
+                    hints.update(chr(code) for code in range(start, end + 1))
+    return hints
+
+
+def _expected_panels(caption):
+    """Return the caption's explicit count and any plausible enumeration."""
+    body = _strip_caption_label(caption)
+    labels = sorted(_caption_panel_hints(body))
+    sequence = labels if len(labels) >= 2 and labels == list(_PANEL_LETTERS[:len(labels)]) else []
+    counts = {int(value) for value in re.findall(
+        r"\b(\d{1,2})\s+(?:sub[- ]?figures?|panels)\b", body, re.I)}
+    counts.update(int(value) for value in re.findall(r"(\d{1,2})\s*个?\s*子图", body))
+    if len(counts) == 1:
+        count = counts.pop()
+        if 2 <= count <= len(_PANEL_LETTERS):
+            return count, sequence if len(sequence) == count else []
+    return len(sequence) or None, sequence
+
+
+def _panel_caption(record, caption, figure=None):
+    """Recover wrapped captions from the page without changing the filename title."""
+    if not caption or not getattr(record, "lines", None):
+        return caption
+    caption = caption.strip()
+    header = CAPTION_RE.match(caption)
+    if not header:
+        return caption
+    if figure is not None:
+        heads = [line for line in record.lines if line.number == figure.caption_line]
+    else:
+        heads = [line for line in record.lines if line.text.strip()
+                 and caption.startswith(line.text.strip())
+                 and CAPTION_RE.match(line.text)]
+    if len(heads) != 1:
+        return caption
+    head = heads[0]
+    x0, y0, _, y1 = head.rect
+    height = max(1, y1 - y0)
+    ordered = sorted((line for line in record.lines if line is not head),
+                     key=lambda line: (line.rect[1], line.rect[0]))
+    baseline = [line for line in ordered
+                if abs(line.rect[1] - y0) <= 1.5
+                and -1 <= line.rect[0] - head.rect[2] <= height * 2
+                and not CAPTION_RE.match(line.text)]
+    text = head.text.strip()
+    raw_header = CAPTION_RE.match(text)
+    if not raw_header:
+        return caption
+    if not (raw_header.group(4) or "").strip():
+        if baseline:
+            text += " " + baseline[0].text.strip()
+    bottom = y1
+    top = y0
+    for line in ordered:
+        lx0, ly0, _, ly1 = line.rect
+        if abs(lx0 - x0) > 9 or ly0 <= top + 1.5:
+            continue
+        if ly0 - bottom > max(4, height * 0.65):
+            break
+        chunk = line.text.strip()
+        if (CAPTION_RE.match(chunk) or TABLE_CAPTION_RE.match(chunk)
+                or re.match(r"^\d+(?:\.\d+)*\.\s+\S", chunk)):
+            break
+        if text.endswith(_TERMINAL) and not re.match(
+                r"^(?:[\[(]\s*[A-Za-z]\s*[\])]|(?:sub[- ]?figures?|panels?)\b)", chunk, re.I):
+            break
+        text += " " + chunk
+        top, bottom = ly0, ly1
+    return text if len(text) > len(caption) else caption
+
+
+def detect_panel_letters(raw_page, record, region, caption=None):
     """Every panel letter that is genuinely on the page, deduplicated by letter."""
-    letters = (_text_panel_letters(record, region)
-               + _vector_panel_letters(raw_page, record, region))
+    authoritative = (_text_panel_letters(record, region)
+                     + _vector_panel_letters(raw_page, record, region))
+    hints = _caption_panel_hints(caption)
+    authoritative_visible = {letter.text for letter in authoritative}
+    need_ocr = (len(authoritative_visible) < 4
+                or bool(hints and not hints.issubset(authoritative_visible)))
+    low_scale = _ocr_panel_letters(raw_page, region) if need_ocr else []
+    ocr = list(low_scale)
+    visible = {letter.text for letter in authoritative + ocr}
+    if len(visible) < 4 or (hints and not hints.issubset(visible)):
+        high_scale = _ocr_panel_letters(raw_page, region, max_scale=4.5)
+        # A higher-resolution read of the same glyph is a correction, not an
+        # additional label. This matters for small italic labels that low-res
+        # OCR can confidently read as a different letter (for example a/b as
+        # e/q). Match by location and retain the higher-resolution reading.
+        for candidate in high_scale:
+            cx, cy = candidate.center
+            nearest = None
+            nearest_distance = float("inf")
+            for index, prior in enumerate(ocr):
+                px, py = prior.center
+                distance = math.hypot(cx - px, cy - py)
+                if distance < nearest_distance:
+                    nearest, nearest_distance = index, distance
+            if nearest is not None and nearest_distance <= 5.0:
+                ocr[nearest] = candidate
+            else:
+                ocr.append(candidate)
+
+    # Text/vector recognition wins when it describes the same glyph location.
+    for letter in ocr:
+        if any(math.hypot(letter.center[0] - known.center[0],
+                           letter.center[1] - known.center[1]) <= 5.0
+               for known in authoritative):
+            continue
+        authoritative.append(letter)
     chosen = {}
-    for letter in letters:
+    for letter in authoritative:
         # a text glyph is authoritative; a vector match only fills a gap
         best = chosen.get(letter.text)
         if best is None or (best.source == "vector" and letter.source == "text"):
@@ -684,6 +831,34 @@ def detect_panel_letters(raw_page, record, region):
         elif best.source == letter.source == "vector" and letter.score > best.score:
             chosen[letter.text] = letter
     return sorted(chosen.values(), key=lambda l: (round(l.rect[1] / 12.0), l.rect[0]))
+
+
+def _ocr_panel_letters(page, region, max_scale=2.4):
+    """Read rasterized panel tags when the PDF has no text/vector glyphs."""
+    try:
+        from backend.ocr_engine import lines_from_page
+
+        detections = lines_from_page(page, region, max_scale=max_scale)
+    except (ImportError, RuntimeError, ValueError, OSError):
+        return []
+
+    found = []
+    for text, rect, confidence in detections:
+        normalized = unicodedata.normalize("NFKC", text).upper()
+        match = re.match(r"^\s*(?:\(\s*([A-Z])\s*\)|\[\s*([A-Z])\s*\]|([A-Z])\s*[.)])",
+                         normalized)
+        if not match or confidence < 0.65:
+            continue
+        letter = next(group for group in match.groups() if group)
+        x0, y0, x1, y1 = rect
+        prefix_length = match.end()
+        prefix_width = (x1 - x0) * prefix_length / max(len(text), 1)
+        trailing_title = normalized[prefix_length:].strip()
+        found.append(PanelLetter(letter, (x0, y0, min(x1, x0 + prefix_width), y1),
+                                 "ocr", float(confidence),
+                                 title_attached=bool(re.match(
+                                     r"^[A-Z][A-Z0-9_/-]+\b", trailing_title))))
+    return found
 
 
 def _longest_ink_run(flags):
@@ -697,20 +872,19 @@ def _longest_ink_run(flags):
 
 
 def _strip_plate_rules(ink):
-    """Remove the plate's own border strokes from an ink mask.
-
-    A journal plate is usually fenced by a thin rectangle.  Those strokes are one
-    pixel wide yet reach almost the whole plate, which makes them survive a
-    plain "column is more than 85 % ink" test, and they then inflate every
-    panel's bounding box to the plate itself.  A stroke that individually runs
-    across most of the plate is therefore erased wherever it appears.
-    """
+    """Remove long border strokes only when they touch the plate's outer edge."""
     height, width = ink.shape
     out = ink.copy()
     row_limit = max(12, int(_PLATE_RULE_FRACTION * width))
     col_limit = max(12, int(_PLATE_RULE_FRACTION * height))
-    rows = [y for y in range(height) if _longest_ink_run(ink[y, :]) >= row_limit]
-    cols = [x for x in range(width) if _longest_ink_run(ink[:, x]) >= col_limit]
+    row_margin = max(2, int(round(height * 0.015)))
+    col_margin = max(2, int(round(width * 0.015)))
+    rows = [y for y in range(height)
+            if (y < row_margin or y >= height - row_margin)
+            and _longest_ink_run(ink[y, :]) >= row_limit]
+    cols = [x for x in range(width)
+            if (x < col_margin or x >= width - col_margin)
+            and _longest_ink_run(ink[:, x]) >= col_limit]
     for y in rows:
         out[y, :] = False
     for x in cols:
@@ -789,7 +963,11 @@ def _project_letters(letters, region, zoom):
         cx, cy = letter.center
         out.append({"letter": letter,
                     "cx": (cx - region[0]) * zoom,
-                    "cy": (cy - region[1]) * zoom})
+                    "cy": (cy - region[1]) * zoom,
+                    "x0": (letter.rect[0] - region[0]) * zoom,
+                    "x1": (letter.rect[2] - region[0]) * zoom,
+                    "y0": (letter.rect[1] - region[1]) * zoom,
+                    "y1": (letter.rect[3] - region[1]) * zoom})
     return out
 
 
@@ -825,8 +1003,82 @@ def _trim(mask, offset):
     return sub, (offset[0] + cols[0], offset[1] + rows[0])
 
 
-def _split_once(sub, offset, letters, min_len):
-    """Split a block on the widest gutter that really divides its letters.
+def _rectangular_cores(mask):
+    """Find dense rectangular artwork, ignoring thin strokes on a separate mask."""
+    if cv2 is None:
+        return []
+    height, width = mask.shape
+    minimum_span = max(14, min(height, width) // 12)
+    opened = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN,
+                              np.ones((5, 5), dtype=np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(opened, connectivity=8)
+    cores = []
+    for x, y, w, h, area in stats[1:]:
+        if (min(w, h) < minimum_span or w * h < width * height * 0.012
+                or area < w * h * 0.80):
+            continue
+        # All four sides must have sustained foreground just inside the box.
+        # This excludes irregular blobs with a large bounding rectangle.
+        patch = opened[y:y+h, x:x+w]
+        if min(patch[:3].mean(), patch[-3:].mean(),
+               patch[:, :3].mean(), patch[:, -3:].mean()) >= 0.65:
+            cores.append((int(x), int(y), int(x+w), int(y+h)))
+    return cores
+
+
+def _aligned_rectangles(first, second, axis):
+    """Comparable rectangles with facing sides and a shared transverse span."""
+    cross = 1 - axis
+    a, b = first[cross+2] - first[cross], second[cross+2] - second[cross]
+    span = min(first[cross+2], second[cross+2]) - max(first[cross], second[cross])
+    c, d = first[axis+2] - first[axis], second[axis+2] - second[axis]
+    return span >= 0.70 * max(a, b) and min(c, d) >= 0.55 * max(c, d)
+
+
+def _core_supported_gutters(sub, offset, cores, min_len):
+    """Propose a narrow gap even when sparse ink crosses between facing edges."""
+    ox, oy = offset
+    height, width = sub.shape
+    local = [box for box in cores
+             if ox <= box[0] < box[2] <= ox + width
+             and oy <= box[1] < box[3] <= oy + height]
+    for dimension, axis, origin in ((0, "x", ox), (1, "y", oy)):
+        profile = sub.mean(axis=0 if axis == "x" else 1)
+        ordered = sorted(local, key=lambda box: box[dimension])
+        for i, first in enumerate(ordered):
+            for second in ordered[i+1:]:
+                start = first[dimension+2] - origin
+                end = second[dimension] - origin
+                if end - start < min_len or not _aligned_rectangles(first, second, dimension):
+                    continue
+                for length, lo, hi in _blank_runs(profile[start:end], min_len, 0.025):
+                    point = origin + start + (lo + hi) // 2
+                    if any(box[dimension] < point < box[dimension+2]
+                           for box in local):
+                        continue
+                    yield (length, axis, start+lo, start+hi)
+
+
+def _blank_crosses(band, axis):
+    """A white component must connect the two ends of the proposed gutter."""
+    if axis == "x":
+        band = band.T
+    # The crop can reach a thin outer frame. Allow a path to begin and end
+    # just inside the frame, while still checking the interior of the seam.
+    inset = min(3, band.shape[1] // 60)
+    if inset:
+        band = band[:, inset:-inset]
+    if np.any(~band.any(axis=1)):
+        return True
+    if cv2 is None:
+        return False
+    _, groups = cv2.connectedComponents(np.ascontiguousarray(~band, dtype=np.uint8),
+                                         connectivity=4)
+    return bool((set(groups[:, 0]) & set(groups[:, -1])) - {0})
+
+
+def _candidate_cuts(sub, offset, letters, min_len, min_content_extent=None, cores=()):
+    """Split on a plausible gutter that divides the current label groups.
 
     ``offset`` is the block's absolute pixel origin; ``letters`` use the same
     absolute coordinates, so a candidate gutter only counts when it falls
@@ -836,12 +1088,71 @@ def _split_once(sub, offset, letters, min_len):
     col_profile = sub.sum(axis=0) / float(height)
     row_profile = sub.sum(axis=1) / float(width)
     candidates = []
-    for length, start, end in _blank_runs(row_profile, min_len, _GUTTER_INK):
+    row_runs = _blank_runs(row_profile, min_len, _GUTTER_INK)
+    if any(item["letter"].title_attached for item in letters):
+        # A short caption immediately below an image can leave a few dark
+        # anti-aliased pixels at the panel edge. Admit a slightly denser run
+        # only when it begins just after that label's text box; the geometric
+        # and minimum-content checks below still have to validate the cut.
+        for length, start, end in _blank_runs(row_profile, min_len, 0.012):
+            if any(item["letter"].title_attached
+                   and item["y1"] - offset[1] - 1 <= start
+                   <= item["y1"] - offset[1] + 8
+                   for item in letters):
+                row_runs.append((length, start, end))
+    for length, start, end in row_runs:
         candidates.append((length, "y", start, end))
     for length, start, end in _blank_runs(col_profile, min_len, _GUTTER_INK):
         candidates.append((length, "x", start, end))
-    candidates.sort(key=lambda item: (-item[0], item[1]))
+    supported = set(_core_supported_gutters(sub, offset, cores, min_len))
+
+    def candidate_score(item):
+        length, axis, start, end = item
+        cross_size = width if axis == "x" else height
+        midpoint = (start + end) / 2.0
+        absolute_midpoint = (offset[0] if axis == "x" else offset[1]) + midpoint
+        sorted_labels = sorted(letters,
+                               key=lambda item: item["cx"] if axis == "x" else item["cy"])
+        targets = []
+        for first, second in zip(sorted_labels, sorted_labels[1:]):
+            first_center = first["cx"] if axis == "x" else first["cy"]
+            second_center = second["cx"] if axis == "x" else second["cy"]
+            if first_center < absolute_midpoint < second_center:
+                target = (first["y1"] if axis == "y"
+                          and first["letter"].title_attached
+                          else (first_center + second_center) / 2.0)
+                targets.append(target)
+        alignment = (min(abs(absolute_midpoint - target) for target in targets) / cross_size
+                     if targets else 1.0)
+        if axis == "x":
+            before = sum(letter["cx"] < offset[0] + midpoint for letter in letters)
+        else:
+            before = sum(letter["cy"] < offset[1] + midpoint for letter in letters)
+        after = len(letters) - before
+        # Score every gutter against its local position and the label groups.
+        # A spanning panel can create an off-center vertical divider, while a
+        # tight stack may have only a narrow valley just below its caption.
+        balance = min(before, after) / max(before, after, 1)
+        centrality = abs(midpoint / cross_size - 0.5)
+        gutter_strength = length / cross_size
+        # A cut should sit between neighboring label groups. This prevents a
+        # near-edge valley at the bottom of a spanning panel from winning over
+        # the true divider, while still allowing uneven panel dimensions.
+        if axis == "y" and any(item["letter"].title_attached for item in letters):
+            # When a caption follows the panel letter, keep it with the image
+            # immediately above and place the cut after that caption.
+            return (alignment, centrality, -gutter_strength, -balance, axis)
+        return (centrality, alignment, -gutter_strength, -balance, axis)
+
+    def ranked(item):
+        return (*candidate_score(item), item[2], item[3])
+
+    candidates = sorted(set(candidates), key=ranked)
+    candidates.extend(sorted(supported - set(candidates), key=ranked))
     for length, axis, start, end in candidates:
+        band = sub[start:end, :] if axis == "y" else sub[:, start:end]
+        if (length, axis, start, end) not in supported and not _blank_crosses(band, axis):
+            continue
         middle = offset[1] + (start + end) / 2.0 if axis == "y" else offset[0] + (start + end) / 2.0
         if axis == "y":
             before = [l for l in letters if l["cy"] < middle]
@@ -852,15 +1163,48 @@ def _split_once(sub, offset, letters, min_len):
         if not before or not after:
             continue
         cut = (start + end) // 2
+        dimension = 0 if axis == "x" else 1
+        cut_at = offset[dimension] + cut
+        # OCR line boxes can overhang a narrow gutter by a raster pixel.
+        if any(item[axis+"0"] + 1 < cut_at < item[axis+"1"] - 1 for item in letters):
+            continue
+        if any(box[dimension] < cut_at < box[dimension+2]
+               and offset[1-dimension] <= box[1-dimension]
+               and box[3-dimension] <= offset[1-dimension] + (height if axis == "x" else width)
+               for box in cores):
+            continue
         if axis == "y" and not (0 < cut < height):
             continue
         if axis == "x" and not (0 < cut < width):
             continue
-        return axis, cut
-    return None, None
+        if axis == "y":
+            regions = (sub[:cut, :], sub[cut:, :])
+        else:
+            regions = (sub[:, :cut], sub[:, cut:])
+        # A near-edge valley that leaves only a panel tag on one side is not a
+        # panel boundary. Require meaningful artwork extent on both sides;
+        # this also keeps small annotation gaps inside a plot from becoming a
+        # recursive cut.
+        min_width, min_height = (min_content_extent or
+                                 (max(9, int(round(width * 0.05))),
+                                  max(9, int(round(height * 0.05)))))
+        meaningful = True
+        for part in regions:
+            trimmed_part = _trim(part, (0, 0))
+            if trimmed_part is None:
+                meaningful = False
+                break
+            content = trimmed_part[0]
+            if content.shape[1] <= min_width or content.shape[0] <= min_height:
+                meaningful = False
+                break
+        if not meaningful:
+            continue
+        yield axis, cut
 
 
-def _xy_cut(mask, letters, offset, depth=0):
+def _xy_cut(mask, letters, offset, depth=0, min_content_extent=None, cores=(), cuts=None,
+            budget=None):
     """Recursively split ``mask`` on real gutters until one letter per block.
 
     ``letters`` carry absolute mask coordinates (``cx``/``cy``); ``offset`` is
@@ -873,27 +1217,47 @@ def _xy_cut(mask, letters, offset, depth=0):
     if trimmed is None:
         return []
     sub, absolute = trimmed
+    if min_content_extent is None:
+        min_content_extent = (max(12, int(round(mask.shape[1] * 0.05))),
+                              max(12, int(round(mask.shape[0] * 0.05))))
     if len(letters) <= 1 or depth >= 10:
         return [(absolute, sub, letters)]
-    min_len = max(2, int(round(_MIN_SEPARATOR * _PROFILE_ZOOM)))
-    axis, cut = _split_once(sub, absolute, letters, min_len)
-    if axis is None:
-        return [(absolute, sub, letters)]
-    if axis == "y":
-        parts = [(sub[:cut, :], (absolute[0], absolute[1])),
-                 (sub[cut:, :], (absolute[0], absolute[1] + cut))]
-    else:
-        parts = [(sub[:, :cut], (absolute[0], absolute[1])),
-                 (sub[:, cut:], (absolute[0] + cut, absolute[1]))]
-    out = []
-    for part_mask, part_offset in parts:
-        keep = [item for item in letters
-                if part_offset[0] <= item["cx"] < part_offset[0] + part_mask.shape[1]
-                and part_offset[1] <= item["cy"] < part_offset[1] + part_mask.shape[0]]
-        if not keep:
-            return [(absolute, sub, letters)]
-        out.extend(_xy_cut(part_mask, keep, part_offset, depth + 1))
-    return out
+    # Real image stacks often have only a one point white line between rows.
+    # The candidate still needs to divide labels and leave substantial artwork
+    # on both sides (checked in _split_once), so a short gutter can be used
+    # without accepting tiny tag-only blocks.
+    min_len = max(2, int(round(_MIN_SEPARATOR * _PROFILE_ZOOM * 0.15)))
+    if budget is None:
+        budget = [max(48, 5 * len(letters))]
+    best, best_cuts = [(absolute, sub, letters)], []
+    x, y = absolute
+    for axis, cut in _candidate_cuts(sub, absolute, letters, min_len, min_content_extent, cores):
+        if budget[0] <= 0:
+            break
+        budget[0] -= 1
+        if axis == "y":
+            parts = [(sub[:cut, :], (x, y)), (sub[cut:, :], (x, y + cut))]
+            coordinate, boundary = "cy", y + cut
+        else:
+            parts = [(sub[:, :cut], (x, y)), (sub[:, cut:], (x + cut, y))]
+            coordinate, boundary = "cx", x + cut
+        groups = ([item for item in letters if item[coordinate] < boundary],
+                  [item for item in letters if item[coordinate] >= boundary])
+        if not all(groups):
+            continue
+        strip = sub[cut-1:cut+1, :] if axis == "y" else sub[:, cut-1:cut+1]
+        branch_cuts = [float(strip.mean())]
+        blocks = []
+        for (part_mask, part_offset), group in zip(parts, groups):
+            blocks.extend(_xy_cut(part_mask, group, part_offset, depth + 1,
+                                  min_content_extent, cores, branch_cuts, budget))
+        if len(blocks) > len(best):
+            best, best_cuts = blocks, branch_cuts
+        if len(best) == len(letters):
+            break
+    if cuts is not None:
+        cuts.extend(best_cuts)
+    return best
 
 
 def _content_box(mask, offset, zoom):
@@ -914,6 +1278,18 @@ def _letter_has_whitespace_before(mask, letter, region, zoom):
     network node glyph) and must not anchor a panel.
     """
     lx0, ly0, lx1, ly1 = letter.rect
+    if letter.title_attached:
+        # Labels such as "(a) Pre-Tunnel" are common above image panels. The
+        # title itself is useful evidence that the parenthesized glyph is a
+        # panel label even when artwork begins immediately to its left.
+        return True
+    if (letter.source == "text"
+            and ly0 - region[1] <= (region[3] - region[1]) * 0.12):
+        # A text-layer capital close to the plate's top edge is a common
+        # top-left panel tag. Dark photo backgrounds can fill the band left of
+        # that tag, so whitespace alone would reject it. Interior diagram
+        # letters remain excluded by the positional check below.
+        return True
     if lx0 - region[0] < 3.0:
         return True                      # flush with the plate edge
     x_from = max(0, int((lx0 - region[0] - 3.0) * zoom))
@@ -928,7 +1304,122 @@ def _letter_has_whitespace_before(mask, letter, region, zoom):
     return float(band.mean()) < 0.02
 
 
-def split_panels(raw_page, region, record=None, furniture=None):
+def _panel_evidence(panels, letters, cores, cuts, region):
+    """Score independently visible failure modes, without treating OCR as probability."""
+    core_owners = [[] for _ in panels]
+    unmatched = 0
+    for x0, y0, x1, y1 in cores:
+        left, right = region[0] + x0 / _PROFILE_ZOOM, region[0] + x1 / _PROFILE_ZOOM
+        top, bottom = region[1] + y0 / _PROFILE_ZOOM, region[1] + y1 / _PROFILE_ZOOM
+        owners = [i for i, panel in enumerate(panels)
+                  if panel.rect[0] - 1 <= left and right <= panel.rect[2] + 1
+                  and panel.rect[1] - 1 <= top and bottom <= panel.rect[3] + 1]
+        if len(owners) == 1:
+            core_owners[owners[0]].append((x0, y0, x1, y1))
+        else:
+            unmatched += 1
+
+    merged = []
+    for panel, boxes in zip(panels, core_owners):
+        for i, first in enumerate(boxes):
+            if any(_aligned_rectangles(first, second, axis)
+                   for second in boxes[i+1:] for axis in (0, 1)
+                   if first[axis+2] <= second[axis] or second[axis+2] <= first[axis]):
+                merged.append(panel.letter)
+                break
+
+    recognized = sorted(letter.text for letter in letters)
+    missing = []
+    if recognized and recognized[0] == "A" and all(letter.source == "ocr" for letter in letters):
+        missing = [char for char in _PANEL_LETTERS[:ord(recognized[-1]) - ord("A") + 1]
+                   if char not in recognized]
+
+    label_coverage = len(panels) / max(len(letters), 1)
+    weakest_label = min((letter.score for letter in letters), default=0.0)
+    max_cut_ink = max(cuts, default=0.0)
+    boundary = max(0.0, 1.0 - max_cut_ink / 0.05) if cuts else 0.0
+    layout_coverage = 1.0 - (unmatched + len(merged)) / len(cores) if cores else 0.5
+    score = 0.35 * boundary + 0.30 * label_coverage + 0.15 * weakest_label + 0.20 * layout_coverage
+    if missing or merged or unmatched or label_coverage < 1:
+        score = min(score, 0.49)
+    return {
+        "score": round(score, 3),
+        "kind": "heuristic_v1",
+        "labels": recognized,
+        "label_coverage": round(label_coverage, 3),
+        "weakest_label_score": round(weakest_label, 3),
+        "max_cut_ink": round(max_cut_ink, 4),
+        "boundary_score": round(boundary, 3),
+        "layout_score": round(layout_coverage, 3),
+        "rectangular_cores": len(cores),
+        "core_detection_available": cv2 is not None,
+        "unmatched_cores": unmatched,
+        "possible_merged_panels": merged,
+        "missing_sequence_labels": missing,
+        "candidate_boxes": [{"letter": panel.letter, "box": list(panel.rect)} for panel in panels],
+    }
+
+
+def _layout_ocr(page, mask, region, cores, known, expected_count):
+    """Retry OCR in isolated regions when rectangular artwork supports a layout."""
+    if not (2 <= len(cores) <= 26):
+        return known
+    if expected_count is not None and len(cores) != expected_count:
+        return known
+    if expected_count is None and len(known) < max(2, math.ceil(len(cores) * 0.6)):
+        return known
+    assignments = [{} for _ in cores]
+    for item in _project_letters(known, region, _PROFILE_ZOOM):
+        near = [(max(y0 - item["cy"], item["cy"] - y1, 0), index)
+                for index, (x0, y0, x1, y1) in enumerate(cores)
+                if x0 <= item["cx"] <= x1]
+        distances = sorted(near)
+        if distances and (len(distances) == 1 or distances[0][0] < distances[1][0]):
+            index = distances[0][1]
+            assignments[index][item["letter"].text] = item["letter"]
+    # Use the predominant tag position to avoid reading the same caption
+    # twice from the gap between adjacent rows.
+    sides = []
+    for (_, y0, _, y1), assigned in zip(cores, assignments):
+        for label in assigned.values():
+            cy = (label.center[1] - region[1]) * _PROFILE_ZOOM
+            if cy < y0 or cy > y1:
+                sides.append("above" if cy < y0 else "below")
+    preferred = max(("above", "below"), key=sides.count) if sides else None
+    if preferred and sides.count(preferred) < len(sides) * 0.75:
+        preferred = None
+    if any(len(assigned) > 1 for assigned in assignments):
+        return known
+    picked = {item.text: item for item in known}
+    candidates = {}
+    for core, known_here in zip(cores, assignments):
+        if known_here:
+            continue
+        x0, y0, x1, y1 = core
+        aligned = [box for box in cores if box != core and
+                   min(x1, box[2]) - max(x0, box[0]) >= (x1-x0)*0.5]
+        above = max((box[3] for box in aligned if box[3] <= y0), default=0)
+        below = min((box[1] for box in aligned if box[1] >= y1), default=mask.shape[0])
+        reach = max(12, round((y1-y0)*0.22))
+        bands = {"above": (max(above, y0-reach), y0+2),
+                 "below": (y1-2, min(below, y1+reach))}
+        reads = []
+        for top, bottom in ([bands[preferred]] if preferred else bands.values()):
+            box = (region[0] + x0 / _PROFILE_ZOOM, region[1] + top / _PROFILE_ZOOM,
+                   min(region[2], region[0] + x1 / _PROFILE_ZOOM),
+                   min(region[3], region[1] + bottom / _PROFILE_ZOOM))
+            for scale in (6.0, 4.5):
+                reads.extend(_ocr_panel_letters(page, box, max_scale=scale))
+        if len({item.text for item in reads}) != 1:
+            continue
+        label = max(reads, key=lambda item: item.score)
+        candidates.setdefault(label.text, []).append(label)
+    picked.update((name, matches[0]) for name, matches in candidates.items()
+                  if name not in picked and len(matches) == 1)
+    return list(picked.values())
+
+
+def split_panels(raw_page, region, record=None, furniture=None, caption=None):
     """Cut a composite plate into its lettered panels, or explain why not.
 
     ``raw_page`` is the PyMuPDF page (used for rasterised glyph comparison);
@@ -944,9 +1435,21 @@ def split_panels(raw_page, region, record=None, furniture=None):
     if np is None:
         return PanelSplit("review_required", "缺少 numpy，未执行子图切分。")
     page = raw_page
-    record = record if record is not None else raw_page
-    letters = detect_panel_letters(page, record, region)
-    if not letters:
+    if record is None:
+        # A raw PyMuPDF page is NOT a page record: it has no ``.lines`` and no
+        # ``.drawings_raw``.  Build an explicit empty record so text-layer and
+        # vector letter probes simply contribute nothing instead of crashing.
+        from types import SimpleNamespace
+        try:
+            drawings = list(raw_page.get_drawings())
+        except Exception:
+            drawings = []
+        record = SimpleNamespace(lines=[], drawings_raw=drawings, spans=[],
+                                 words=[], blocks=[])
+    expected_count, expected_labels = _expected_panels(caption)
+    caption_evidence = {"expected_count": expected_count, "expected_labels": expected_labels}
+    letters = detect_panel_letters(page, record, region, caption=caption)
+    if not letters and expected_count is None:
         return PanelSplit(
             "review_required",
             "该图内没有检出页面上真实存在的 A/B/C/D 子图字母（文字层与矢量轮廓都没有），"
@@ -958,20 +1461,24 @@ def split_panels(raw_page, region, record=None, furniture=None):
                 if _letter_has_whitespace_before(mask, letter, region, _PROFILE_ZOOM)]
     dropped = [letter.text for letter in letters if letter not in anchored]
     letters = anchored
+    cores = _rectangular_cores(mask)
+    if (expected_count and len(letters) < expected_count) or len(cores) > len(letters):
+        letters = _layout_ocr(page, mask, region, cores, letters, expected_count)
     if not letters:
         return PanelSplit(
             "review_required",
-            "检出的单字母都落在图形内部（左侧没有留白），无法确认它们是子图标签，"
-            "保留整图待复核。")
+            "未能把可信子图标签对应到图内主体，保留整图待复核。",
+            evidence={"score": 0.0, **caption_evidence})
     if len(letters) < 2:
         return PanelSplit(
             "review_required",
             "只检出 1 个可信子图字母 %s%s，无法据此可靠切分，保留整图待复核。"
             % (letters[0].text,
                "（另有 %s 位于图形内部已排除）" % "、".join(dropped) if dropped else ""),
-            letters=letters)
+            letters=letters, evidence={"score": 0.0, **caption_evidence})
     steps = _project_letters(letters, region, _PROFILE_ZOOM)
-    blocks = _xy_cut(mask, steps, (0, 0))
+    cuts = []
+    blocks = _xy_cut(mask, steps, (0, 0), cores=cores, cuts=cuts)
 
     panels = []
     for offset_px, sub_mask, group in blocks:
@@ -1010,31 +1517,57 @@ def split_panels(raw_page, region, record=None, furniture=None):
             continue
         if box[2] - box[0] < 20 or box[3] - box[1] < 20:
             continue
-        panels.append(Panel(letter=letter.text, rect=tuple(round(v, 2) for v in box),
+        panels.append(Panel(letter=letter.text,
+                            rect=tuple(float(round(v, 2)) for v in box),
                             letter_rect=tuple(round(v, 2) for v in letter.rect),
                             source=letter.source))
 
-    if len(panels) < 2:
+    evidence = _panel_evidence(panels, letters, cores, cuts, region)
+    evidence.update(caption_evidence)
+    evidence["candidate_count"] = len(panels)
+    missing_from_caption = sorted(set(expected_labels) - {panel.letter for panel in panels})
+    if expected_count is not None and (len(panels) != expected_count or missing_from_caption):
+        evidence["score"] = min(evidence["score"], 0.49)
+        return PanelSplit("review_required",
+                          "图注提示 %d 个子图，实际确认 %d 个候选框%s，保留整图待复核。"
+                          % (expected_count, len(panels),
+                             "，尚未确认边界的编号为 " + "、".join(missing_from_caption)
+                             if missing_from_caption else ""),
+                          letters=letters, evidence=evidence)
+    if len(panels) < len(letters):
         return PanelSplit(
             "review_required",
-            "检出了 %d 个子图字母，但留白分析无法把它们分成互不重叠的矩形，"
-            "为避免裁到相邻子图，保留整图。" % len(letters),
-            letters=letters)
+            "检出了 %d 个子图字母，但未能为每个标签确定边界，保留整图待复核。"
+            % len(letters), letters=letters, evidence=evidence)
+
+    issues = []
+    if evidence["missing_sequence_labels"]:
+        issues.append("OCR 标签序列有缺口 " + "、".join(evidence["missing_sequence_labels"]))
+    if evidence["possible_merged_panels"]:
+        issues.append("候选框内有多个并列矩形主体 " + "、".join(evidence["possible_merged_panels"]))
+    if evidence["unmatched_cores"]:
+        issues.append("有矩形主体无法完整归入候选框")
+    if evidence["score"] < 0.75:
+        issues.append("本地切分证据不足")
     panels.sort(key=lambda p: (round(p.rect[1] / 12.0), p.rect[0]))
     overlap = _overlapping_pair(panels)
     if overlap:
+        evidence["score"] = min(evidence["score"], 0.49)
         return PanelSplit(
             "review_required",
             "子图 %s 与 %s 的矩形互相重叠（实际是同一个版面块），保留整图待复核。"
             % (overlap[0], overlap[1]),
-            letters=letters)
+            letters=letters, evidence=evidence)
+    if issues:
+        return PanelSplit("review_required", "；".join(issues) + "，保留整图待复核。",
+                          letters=letters, evidence=evidence)
     # independent geometric corroboration (never a source of letters)
     for letter, verdict in _axes_corroboration(record, region, panels).items():
         for panel in panels:
             if panel.letter == letter:
                 panel.axes_groups = verdict["axes_groups_overlapping"]
                 panel.has_plot_axes = verdict["has_plot_axes"]
-    return PanelSplit("split", "", panels=panels, letters=letters)
+    return PanelSplit("split", "", panels=panels, letters=letters, evidence=evidence)
 
 
 def _overlapping_pair(panels):
@@ -1045,6 +1578,76 @@ def _overlapping_pair(panels):
             if min(ax1, bx1) - max(ax0, bx0) > 6 and min(ay1, by1) - max(ay0, by0) > 6:
                 return first.letter, second.letter
     return None
+
+
+def _ai_panel_split(image_path, region, letters, candidates=None):
+    """Use an explicitly configured AI provider as the last segmentation step."""
+    if not image_path or not figure_ai_fallback.is_enabled():
+        return None
+    context = {
+        "task": "split_figure_panels",
+        "coordinate_space": "PDF points, origin at top-left",
+        "figure_rect": [round(value, 2) for value in region],
+        "detected_labels": [
+            {"letter": letter.text, "rect": [round(value, 2) for value in letter.rect]}
+            for letter in letters
+        ],
+        "response_format": {"panels": [{"letter": "A", "box": [0, 0, 100, 100]}]},
+    }
+    result = figure_ai_fallback.review(str(image_path), candidates or [], context)
+    if result.get("status") != "ok" or not isinstance(result.get("panels"), list):
+        return None
+
+    expected = {letter.text: letter for letter in letters}
+    selected = {}
+    for item in result["panels"]:
+        if not isinstance(item, dict):
+            return None
+        name = str(item.get("letter") or "").upper()
+        box = item.get("box")
+        if (not re.fullmatch(r"[A-Z]", name) or name in selected
+                or not isinstance(box, (list, tuple)) or len(box) != 4):
+            return None
+        if expected and name not in expected:
+            return None
+        try:
+            x0, y0, x1, y1 = (float(value) for value in box)
+        except (TypeError, ValueError):
+            return None
+        if not all(math.isfinite(value) for value in (x0, y0, x1, y1)):
+            return None
+        if (x1 - x0 < 20 or y1 - y0 < 20
+                or x0 < region[0] - 1 or y0 < region[1] - 1
+                or x1 > region[2] + 1 or y1 > region[3] + 1):
+            return None
+        known_label = expected.get(name)
+        if known_label:
+            lx0, ly0, lx1, ly1 = known_label.rect
+            if not (x0 <= lx0 and lx1 <= x1 and y0 <= ly0 and ly1 <= y1):
+                return None
+        selected[name] = Panel(name, (max(region[0], x0), max(region[1], y0),
+                                      min(region[2], x1), min(region[3], y1)),
+                               known_label.rect if known_label else None, "ai")
+    if (len(selected) < 2 or (expected and set(selected) != set(expected))):
+        return None
+    panels = sorted(selected.values(), key=lambda panel: (panel.rect[1], panel.rect[0]))
+    return None if _overlapping_pair(panels) else panels
+
+
+def _split_with_review(page, region, record, furniture, caption, image_path):
+    split = split_panels(page, region, record, furniture, caption)
+    if split.status == "split":
+        return split
+    candidates = (split.evidence or {}).get("candidate_boxes", [])
+    panels = _ai_panel_split(image_path, tuple(region), split.letters, candidates)
+    count, labels = _expected_panels(caption)
+    if panels and count is not None and (len(panels) != count
+                                       or (labels and set(labels) != {p.letter for p in panels})):
+        return split
+    if panels:
+        return PanelSplit("split", "经 AI 提议并通过边界校验。", panels=panels,
+                          letters=split.letters, evidence=split.evidence)
+    return split
 
 
 def _axes_corroboration(record, region, panels):
@@ -1226,6 +1829,263 @@ def _write_manifest(path, data):
     os.replace(temp, path)
 
 
+def _table_caption_lines(page_record):
+    captions = []
+    for line in page_record.lines:
+        match = TABLE_CAPTION_RE.match(line.text or "")
+        if match and not re.match(
+                r"^(?:since|however|therefore|whereas|shows?|presents?|reports?|summarizes?)\b",
+                match.group(2).strip(), re.I):
+            captions.append({
+                "number": match.group(1),
+                "text": _join_caption_lines(line, page_record.lines),
+                "rect": tuple(line.rect),
+                "match": match,
+            })
+    return captions
+
+
+def _table_caption_gap(caption, bbox):
+    cx0, cy0, cx1, cy1 = caption["rect"]
+    tx0, ty0, tx1, ty1 = bbox
+    # A standalone "Table 1" is often much shorter than its table.
+    if not tx0 - 15 <= cx0 <= tx1 - 5:
+        return None
+    if cy1 <= ty0:
+        gap = ty0 - cy1
+    elif ty1 <= cy0:
+        gap = cy0 - ty1
+    else:
+        return None
+    return gap if gap <= 55 else None
+
+
+def _table_horizontal_rules(page):
+    rules = []
+    for drawing in page.get_drawings():
+        for item in drawing["items"]:
+            if item[0] == "l" and abs(item[1].y - item[2].y) <= 0.7:
+                x0, x1 = sorted((item[1].x, item[2].x))
+                y = (item[1].y + item[2].y) / 2
+            elif item[0] == "re" and item[1].height <= 1.5:
+                x0, y, x1, _ = item[1]
+            else:
+                continue
+            if x1 - x0 >= 10:
+                rules.append((y, x0, x1))
+    return sorted(rules)
+
+
+def _ruled_table(page, caption, rules, bottom_limit):
+    """Recover a table with outer rules and a segmented rule below its header."""
+    cx, _, _, cy = caption["rect"]
+    for top, left, right in rules:
+        width = right - left
+        if not (abs(cx - left) <= 14 and width >= 60 and cy - 1 <= top <= cy + 53):
+            continue
+        for bottom, x0, x1 in rules:
+            if not (top + 18 <= bottom <= bottom_limit
+                    and abs(x0-left) <= 2 and abs(x1-right) <= 2):
+                continue
+            # Some PDFs draw the header's rule as overlapping per-column
+            # segments. Its right endpoints mark the next column's start.
+            for middle in sorted({y for y, _, _ in rules if top + 5 < y <= min(top + 60, bottom-8)}):
+                ends = sorted({round(b, 1) for y, a, b in rules
+                               if abs(y-middle) < 0.9 and left-1 <= a < b <= right+1})
+                if len(ends) < 2 or abs(ends[-1] - right) > 2:
+                    continue
+                segments = [(a, b) for y, a, b in rules
+                            if abs(y-middle) < 0.9 and left-1 <= a < b <= right+1]
+                reach = left + 1
+                for start, end in sorted(segments):
+                    if start <= reach + 2:
+                        reach = max(reach, end)
+                if reach < right - 2:
+                    continue
+                bbox = (left, top-0.7, right, bottom+0.7)
+                rows = _ruled_table_rows(page, bbox, middle, ends[:-1], rules)
+                if rows:
+                    return bbox, rows, "horizontal_rules"
+    return None
+
+
+def _ruled_table_rows(page, bbox, middle, column_starts, rules):
+    from bisect import bisect_right
+
+    words = page.get_text("words", clip=pymupdf.Rect(bbox), sort=True)
+    cells = [(bisect_right(column_starts, word[0]+1), (word[1]+word[3])/2,
+              word[0], word[4]) for word in words]
+    header = [item for item in cells if item[1] <= middle]
+    body = [item for item in cells if item[1] > middle]
+    columns = len(column_starts) + 1
+    if not body or len({item[0] for item in header}) < 2:
+        return None
+    first_x = min((x for col, _, x, _ in body if col == 0), default=None)
+    if first_x is None:
+        return None
+    starts = []
+    for y in sorted(y for col, y, x, _ in body if col == 0 and x <= first_x+2):
+        if not starts or y - starts[-1] > 4.5:
+            starts.append(y)
+    if len(starts) < 2:
+        return None
+    rows = [[[] for _ in range(columns)] for _ in range(len(starts)+1)]
+    # An upper rule spanning multiple leaf columns marks a grouped heading.
+    # Keep that band in its own CSV row so words never spill into its neighbors.
+    groups = [(y, a, b) for y, a, b in rules
+              if bbox[1]+5 < y < middle-4 and bbox[0] <= a < b <= bbox[2]+1
+              and any(a+3 < start < b-3 for start in column_starts)
+              and (abs(a-bbox[0]) <= 1 or any(abs(a-start) <= 1 for start in column_starts))]
+    upper = [[] for _ in range(columns)]
+    if groups:
+        edge = min(y for y, _, _ in groups)
+        group_spans = sorted({(a, b) for y, a, b in groups if abs(y-edge) < 0.9})
+        lower = []
+        for col, y, x, word in header:
+            if y < edge:
+                group_start = next((a for a, b in group_spans if a-1 <= x < b), None)
+                dest = bisect_right(column_starts, group_start+1) if group_start is not None else col
+                upper[dest].append((y, x, word))
+            else:
+                lower.append((col, y, x, word))
+        header = lower
+    # Fonts and checkmarks can have slightly different baselines within a row.
+    for col, y, x, word in body:
+        row = max(1, bisect_right(starts, y + 3.2))
+        rows[row][col].append((y, x, word))
+    for col, y, x, word in header:
+        rows[0][col].append((y, x, word))
+    if sum(sum(bool(cell) for cell in row) >= 2 for row in rows[1:]) < 2:
+        return None
+    if any(upper):
+        rows.insert(0, upper)
+    return [[" ".join(word for _, _, word in sorted(cell, key=lambda t: (round(t[0], 1), t[1])))
+             for cell in row] for row in rows]
+
+
+def _extract_captioned_tables(page, page_record, output_dir, allocator, zoom):
+    """Export text tables that can be tied to an explicit Table caption."""
+    captions = _table_caption_lines(page_record)
+    if not captions:
+        return []
+    try:
+        found = page.find_tables(strategy="lines").tables
+    except (AttributeError, RuntimeError, ValueError):
+        found = []
+    rules = _table_horizontal_rules(page)
+    layout = _detect_columns(page_record)
+
+    records = []
+    used_boxes = set()
+    for caption in captions:
+        cx, _, _, cy = caption["rect"]
+        bottom = min((other["rect"][1] for other in captions
+                      if other["rect"][1] > cy and abs(other["rect"][0]-cx) < 20),
+                     default=page.rect.y1)
+        candidates = [(gap, table) for table in found
+                      if table.row_count >= 2 and table.col_count >= 2
+                      and tuple(table.bbox) not in used_boxes
+                      and (gap := _table_caption_gap(caption, table.bbox)) is not None]
+        parsed = None
+        if candidates:
+            table = min(candidates, key=lambda item: item[0])[1]
+            try:
+                parsed = tuple(table.bbox), table.extract(), "grid"
+            except (AttributeError, RuntimeError, ValueError):
+                pass
+        if parsed is None:
+            parsed = _ruled_table(page, caption, rules, bottom)
+        if parsed is None:
+            left, right = page.rect.x0, page.rect.x1
+            caption_right = caption["rect"][2]
+            if layout.two_column and caption_right <= layout.gutter:
+                right = layout.gutter
+            elif layout.two_column and cx >= layout.gutter:
+                left = layout.gutter
+            clip = pymupdf.Rect(max(left, cx-8), cy, right, min(bottom, cy+145))
+            try:
+                aligned = page.find_tables(clip=clip, strategy="text").tables
+            except (AttributeError, RuntimeError, ValueError):
+                aligned = []
+            for table in aligned:
+                gap = _table_caption_gap(caption, table.bbox)
+                if gap is None or abs(table.bbox[0] - cx) > 16:
+                    continue
+                try:
+                    cells = table.extract()
+                except (AttributeError, RuntimeError, ValueError):
+                    continue
+                if sum(sum(bool(value) for value in (row or [])) >= 2 for row in cells) >= 3:
+                    parsed = tuple(table.bbox), cells, "aligned_text"
+                    break
+        if parsed is None:
+            continue
+        bbox, cells, method = parsed
+        if bbox in used_boxes:
+            continue
+        if not cells or len(cells) < 2:
+            continue
+        column_count = max((len(row) for row in cells if row), default=0)
+        if column_count < 2:
+            continue
+        rows = [[str(value or "").replace("\n", " ").strip()
+                 for value in (row or [])] for row in cells]
+        rows = [row for row in rows if any(row)]
+        rows = [row + [""] * (column_count - len(row)) for row in rows]
+        if sum(bool(value) for row in rows for value in row) < 2:
+            continue
+
+        number = caption["number"]
+        text = caption["text"]
+        if cy < bbox[1] and bbox[1] - cy <= 55:
+            nearby = page.get_text(
+                "text", clip=pymupdf.Rect(min(cx, bbox[0])-1, caption["rect"][1]-1,
+                                          max(caption["rect"][2], bbox[2])+1, bbox[1]),
+                sort=True,
+            )
+            nearby = " ".join(nearby.split())
+            if nearby and TABLE_CAPTION_RE.match(nearby):
+                text = nearby
+        match = TABLE_CAPTION_RE.match(text) or caption["match"]
+        title = (match.group(2) or "").strip()
+        stem = "Table-%s_%s" % (number_slug(number), slugify(title, TITLE_MAX))
+        csv_name = allocator.allocate(stem, ".csv")
+        png_name = allocator.allocate(stem, ".png")
+        csv_path = output_dir / csv_name
+        png_path = output_dir / png_name
+        entry = {
+            "table_id": "table-%s-p%d" % (number_slug(number), page_record.number),
+            "table_number": number,
+            "caption": text,
+            "page": page_record.number,
+            "status": "extracted",
+            "rect": [round(value, 2) for value in bbox],
+            "row_count": len(rows),
+            "column_count": column_count,
+            "csv": csv_name,
+            "png": png_name,
+            "reason": "",
+            "extraction_method": method,
+        }
+        try:
+            with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
+                csv.writer(stream).writerows(rows)
+            entry["png_size_px"] = _render(page, bbox, png_path, zoom)
+            entry["bbox_px"] = _pixel_geometry(
+                bbox, (page.rect.width, page.rect.height), zoom)[1]
+            records.append(entry)
+            used_boxes.add(bbox)
+        except (OSError, RuntimeError, ValueError) as exc:
+            entry.update(status="failed", reason="表格导出失败：%s" % type(exc).__name__)
+            records.append(entry)
+            for path in (csv_path, png_path):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+    return records
+
+
 def _geometry(rect, page_size, zoom):
     """Pixel bbox, YOLO box and crop size for one PDF-space rectangle."""
     page_raster_size, bbox_px, bbox_yolo = _pixel_geometry(rect, page_size, zoom)
@@ -1254,7 +2114,8 @@ def _panel_entry(panel, parent, parent_name, document, allocator, zoom, page):
         "png": name,
         "parent_png": parent_name,
         "rect": [round(value, 2) for value in panel.rect],
-        "letter_rect": [round(value, 2) for value in panel.letter_rect],
+        "letter_rect": ([round(value, 2) for value in panel.letter_rect]
+                        if panel.letter_rect else None),
         "letter_source": panel.source,
         "axes_groups_overlapping": panel.axes_groups,
         "has_plot_axes": panel.has_plot_axes,
@@ -1309,12 +2170,15 @@ def _run(pdf_path, output_dir, zoom):
     allocator = NameAllocator(output_dir)
     furniture = page_furniture(document)
     entries = []
+    table_entries = []
     failed = []
     panels_total = 0
 
     handle = pymupdf.open(pdf_path)
     try:
         for figure in document.figures:
+            record = document.page(figure.page)
+            figure = replace(figure, caption=_panel_caption(record, figure.caption, figure))
             stem = figure_stem(figure, document)
             name = allocator.allocate(stem, ".png")
             target = output_dir / name
@@ -1400,13 +2264,15 @@ def _run(pdf_path, output_dir, zoom):
                 entry["reason"] = figure.review_reason
             entries.append(entry)
             if entry["status"] != "extracted":
-                # no parent image means nothing to cut panels from
-                entry["panel_reason"] = "父图未成功渲染，未尝试子图切分。"
+                entry["panel_reason"] = (
+                    "已保存整图裁剪，图框待复核，暂未切分子图。"
+                    if entry.get("png") else "父图未成功渲染，未尝试子图切分。"
+                )
                 continue
-            split = split_panels(page, figure.rect, document.page(figure.page), furniture)
-            entry["panel_status"] = split.status
-            entry["panel_reason"] = split.reason
-            if split.status != "split":
+            split = _split_with_review(page, figure.rect, record, furniture,
+                                       figure.caption, output_dir / name)
+            entry.update(split.manifest_fields())
+            if split.status != "split" or len(split.panels) < len(split.letters):
                 continue
             for panel in split.panels:
                 child = _panel_entry(panel, figure, name, document, allocator, zoom, page)
@@ -1419,6 +2285,10 @@ def _run(pdf_path, output_dir, zoom):
             if not entry["panel_children"]:
                 entry["panel_status"] = "review_required"
                 entry["panel_reason"] = "所有子图裁剪都渲染失败，请复核该图版面。"
+        for page_record in document.pages:
+            table_entries.extend(_extract_captioned_tables(
+                handle.load_page(page_record.number - 1), page_record,
+                output_dir, allocator, zoom))
     finally:
         handle.close()
 
@@ -1451,7 +2321,8 @@ def _run(pdf_path, output_dir, zoom):
             "embedded_image 记录 xref/原始像素尺寸/页面矩形；image_blocks 为合并后的内嵌图片块；"
             "review_source / review_reason / review_status 记录复核来源与原因。"
             "counts.figures 只计父图/独立图注，counts.panels 只计子图；"
-            "counts.extracted / review_required / failed 计全部条目（含子图）。"
+            "tables 为带表号图注且可恢复单元格的表，包含 PNG、CSV、行列数和 PDF 坐标；"
+            "counts.tables 单独统计提取成功的表格，图表状态计数不包含 tables。"
         ),
         "counts": {
             "figures": sum(1 for entry in entries if not entry.get("parent_id")),
@@ -1462,8 +2333,11 @@ def _run(pdf_path, output_dir, zoom):
             "extracted": extracted,
             "review_required": review,
             "failed": len(failed),
+            "tables": sum(1 for entry in table_entries if entry["status"] == "extracted"),
+            "tables_failed": sum(1 for entry in table_entries if entry["status"] == "failed"),
         },
         "figures": entries,
+        "tables": table_entries,
     }
 
     manifest_name = allocator.allocate(MANIFEST_STEM, ".json")
@@ -1473,6 +2347,12 @@ def _run(pdf_path, output_dir, zoom):
     print("%s：%d 页，%d 个父图，%d 个子图"
           % (pdf_path.name, document.page_count,
              manifest["counts"]["figures"], panels_total))
+    print("表格：%d 个提取成功，%d 个失败"
+          % (manifest["counts"]["tables"], manifest["counts"]["tables_failed"]))
+    for entry in table_entries:
+        if entry["status"] == "extracted":
+            print("  [表格]    表 %s  第 %d 页  %s  %s"
+                  % (entry["table_number"], entry["page"], entry["csv"], entry["png"]))
     for entry in entries:
         if entry.get("parent_id"):
             if entry["status"] == "extracted":
@@ -1606,9 +2486,10 @@ def _enrich_manifest(pdf_path, output_dir, zoom):
                 entry["panel_children"] = []
                 continue
             raw_page = handle.load_page(page_number - 1)
-            split = split_panels(raw_page, tuple(rect), document.page(page_number), furniture)
-            entry["panel_status"] = split.status
-            entry["panel_reason"] = split.reason
+            record = document.page(page_number)
+            caption = _panel_caption(record, entry.get("caption"))
+            split = _split_with_review(raw_page, rect, record, furniture, caption, output_dir / name)
+            entry.update(split.manifest_fields())
             children = []
             for panel in split.panels:
                 child = _panel_entry(panel, _ParentRef(entry), name, document,

@@ -1,0 +1,293 @@
+{
+  "format": "chartaudit.cli.report",
+  "version": 1,
+  "inputs": {
+    "pdf": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\论文\\Rudgalvyte-et-al-eLife-103497.pdf",
+    "pdf_sha256": "63ad4393a4e48f6c5c927a6e25e6153ba72259b98380c239d595d64dcf21b81f",
+    "source": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\blank.xlsx",
+    "source_sha256": "a74410b3ca72dfa1a5467b2a9e655b503c4760bc0ea004cd283ef300d50aaa1f",
+    "source_sheets": [
+      "Figure 2a",
+      "Figure 2b",
+      "Figure 2c"
+    ],
+    "source_error": null
+  },
+  "target": {
+    "figure": "2",
+    "subpanel": "C",
+    "raw": "Figure 2C"
+  },
+  "mapping_mode": "explicit",
+  "document": {
+    "page_count": 22,
+    "figure_count": 5,
+    "figures": [
+      {
+        "id": "fig-1-p4",
+        "number": "1",
+        "page": 4,
+        "sub": "",
+        "caption": "Figure 1. Identification of CMK-­1 phosphorylation substrates. (A) Schematic of the two approaches used for the large-­scale identification of the CMK-­1 phosphorlyation substrates in vitro. In vitro "
+      },
+      {
+        "id": "fig-2-p6",
+        "number": "2",
+        "page": 6,
+        "sub": "",
+        "caption": "Figure 2. Impact of loss and gain of CMK-­1 and TAX-­6/CnA function on C. elegans thermo-­nociceptive response. (A) Schematic of the scoring procedure. Heat-­evoked reversals were first scored in naiv"
+      },
+      {
+        "id": "fig-3-p7",
+        "number": "3",
+        "page": 7,
+        "sub": "",
+        "caption": "Figure 3. Functional interactions between CMK-­1 and TAX-­6/CnA in the regulation of thermo-­nociceptive adaptation. (A–C) Assessment of the impact of joint gain- and loss-­of-­function manipulations "
+      },
+      {
+        "id": "fig-4-p8",
+        "number": "4",
+        "page": 8,
+        "sub": "",
+        "caption": "Figure 4. CMK-­1 works in AFD and ASER to control thermo-­nociceptive adaptation. (A, B) Determination of the CMK-­1 place of action in the control of thermo-­nociceptive adaptation, using cell-­speci"
+      },
+      {
+        "id": "fig-5-p10",
+        "number": "5",
+        "page": 10,
+        "sub": "",
+        "caption": "Figure 5. TAX-­6/CnA activity in RIM and AVA/AVD/AVE inhibit thermo-­nociceptive adaptation. (A, B) Determination of the TAX-­6/CnA place of action in the control of thermo-­nociceptive responses, usi"
+      }
+    ]
+  },
+  "summary": {
+    "items": 1,
+    "counts": {
+      "review": 1
+    },
+    "notes": [
+      "显式映射：待复核（图上 65，源表 66.473）"
+    ]
+  },
+  "items": [
+    {
+      "item_id": "i001",
+      "decision": "review",
+      "decision_zh": "待复核",
+      "decision_reason": "源表声明的观测区间存在 10 个空单元格（应有 27 个，实得 17 个）：无法在不推测缺失值的前提下独立复算，因此保留待复核。",
+      "target": {
+        "figure": "2",
+        "subpanel": "C",
+        "page": 6,
+        "category": "T60 CyA+",
+        "specified_by": "explicit"
+      },
+      "read_uncertainty": {
+        "method": "vector-geometry+raster-crosscheck",
+        "value": 64.9995,
+        "pixel_value": 68.3869,
+        "uncertainty": 1.4434,
+        "interval": [
+          63.5561,
+          66.4429
+        ],
+        "rect": [
+          456.48,
+          111.98,
+          477.67,
+          177.43
+        ],
+        "axis_ticks": [
+          76.74,
+          127.08,
+          177.43
+        ],
+        "axis_residual": 0.00066,
+        "axis_span": 100.0,
+        "bar_count": 4,
+        "reasons": [],
+        "extras": {
+          "axis_kind": "tick-strokes",
+          "axis_x": 417.3689270019531,
+          "baseline": 177.42977905273438,
+          "tick_values": [
+            100.0,
+            50.0,
+            0.0
+          ],
+          "scale": -0.9931276191770977,
+          "intercept": 176.21074617189865
+        }
+      },
+      "figure_subpanel": {
+        "figure": "2",
+        "subpanel": "C",
+        "page": 6,
+        "caption": "Figure 2. Impact of loss and gain of CMK-­1 and TAX-­6/CnA function on C. elegans thermo-­nociceptive response. (A) Schematic of the scoring procedure. Heat-­evoked reversals were first scored in naive adult C. elegans that had never been exposed to thermal stimuli (T0), animals exposed to 4 s heat "
+      },
+      "unit": {
+        "chart": "%",
+        "source": "%",
+        "factor": 1.0,
+        "aligned": true
+      },
+      "source": {
+        "sheet": "Figure 2b",
+        "range": "M5:M21",
+        "aggregate": "mean",
+        "value": 66.473132,
+        "n": 17,
+        "expected_n": 27,
+        "missing_cells": [
+          "M22",
+          "M23",
+          "M24",
+          "M25",
+          "M26",
+          "M27",
+          "M28",
+          "M29",
+          "M30",
+          "M31"
+        ],
+        "cells": [
+          "M5",
+          "M6",
+          "M7",
+          "M8",
+          "M9",
+          "M10",
+          "M11",
+          "M12",
+          "M13",
+          "M14",
+          "M15",
+          "M16",
+          "M17",
+          "M18",
+          "M19",
+          "M20",
+          "M21"
+        ],
+        "unit": "%",
+        "filter": null,
+        "factor": 1.0,
+        "raw_values": [
+          71.653543,
+          59.42029,
+          74.83871,
+          84.40367,
+          72.413793,
+          80.0,
+          86.206897,
+          35.365854,
+          66.929134,
+          64.583333,
+          75.294118,
+          79.347826,
+          61.176471,
+          61.052632,
+          30.612245,
+          74.285714,
+          52.459016
+        ]
+      },
+      "mapping": {
+        "mode": "explicit",
+        "score": 5.0,
+        "anchors": [
+          "用户通过 --mapping 显式指定工作表/列/行/口径"
+        ],
+        "candidates": [],
+        "ambiguous": false,
+        "reasons": [],
+        "profile_id": null,
+        "spec": {
+          "sheet": "Figure 2b",
+          "column": "M",
+          "rows": [
+            5,
+            31
+          ],
+          "unit": "%",
+          "aggregate": "mean",
+          "caption_sub": "C",
+          "figure_number": "2",
+          "page": 6,
+          "roi": [
+            0.67,
+            0.085,
+            0.81,
+            0.23
+          ],
+          "axis_tick_values": [
+            100.0,
+            50.0,
+            0.0
+          ],
+          "bar_index": 2,
+          "note": "人工明确指定的受控核验映射：PDF 第 6 页上方 Figure 2C 的 T60 CyA+ 灰柱（ROI 内检测到的 4 个矢量矩形中，右侧同一根柱的两个矩形，索引 2/3；取索引 2 即右数第 2 个检测结果），刻度自上而下 100/50/0；源数据取 Figure 2b!M5:M31（T60、CyA+，n=27）的算术平均，单位 %。此映射不代表自动识别能力。"
+        }
+      },
+      "evidence_anchors": [
+        {
+          "kind": "pdf_rect",
+          "page": 6,
+          "rect": [
+            32.63,
+            25.43,
+            578.99,
+            400.05
+          ],
+          "rect_normalized": [
+            0.05331,
+            0.0321,
+            0.94607,
+            0.50511
+          ],
+          "label": "图形区域"
+        },
+        {
+          "kind": "pdf_rect",
+          "page": 6,
+          "rect": [
+            456.48,
+            111.98,
+            477.67,
+            177.43
+          ],
+          "rect_normalized": [
+            0.74588,
+            0.14139,
+            0.78051,
+            0.22403
+          ],
+          "label": "目标柱柱顶"
+        },
+        {
+          "kind": "source_cells",
+          "sheet": "Figure 2b",
+          "range": "M5:M21",
+          "cells": [
+            "M5",
+            "M6",
+            "M7",
+            "M8",
+            "M9",
+            "M10",
+            "M11",
+            "M12"
+          ],
+          "aggregate": "mean",
+          "label": "Figure 2b!M5:M21"
+        }
+      ],
+      "ambiguous": false,
+      "ambiguity_reasons": [],
+      "extras": {
+        "missing_observations": true
+      },
+      "evidence_image": "evidence/i001_review.png"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "format": "chartaudit.cli.summary",
+  "version": 1,
+  "inputs": {
+    "pdf": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\论文\\Rudgalvyte-et-al-eLife-103497.pdf",
+    "pdf_sha256": "63ad4393a4e48f6c5c927a6e25e6153ba72259b98380c239d595d64dcf21b81f",
+    "source": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\blank.xlsx",
+    "source_sha256": "a74410b3ca72dfa1a5467b2a9e655b503c4760bc0ea004cd283ef300d50aaa1f",
+    "source_sheets": [
+      "Figure 2a",
+      "Figure 2b",
+      "Figure 2c"
+    ],
+    "source_error": null
+  },
+  "target": {
+    "figure": "2",
+    "subpanel": "C",
+    "raw": "Figure 2C"
+  },
+  "mapping_mode": "explicit",
+  "summary": {
+    "items": 1,
+    "counts": {
+      "review": 1
+    },
+    "notes": [
+      "显式映射：待复核（图上 65，源表 66.473）"
+    ]
+  },
+  "decision_definitions": {
+    "consistent": "一致",
+    "difference": "有差异",
+    "review": "待复核",
+    "no_source": "待复核（无源表）"
+  }
+}

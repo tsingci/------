@@ -61,6 +61,7 @@
     .detail h2 { margin:0 0 4px; font-size:13px; }
     .detail .row { margin-top:3px; }
     .detail code { font:11px Consolas, monospace; overflow-wrap:anywhere; }
+    .crop-preview { display:block; max-width:100%; max-height:150px; margin-top:6px; object-fit:contain; }
     .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:9px;
             background:#f0f3f9; color:#4d5f7a; margin:2px 4px 0 0; border:1px solid #e0e7f1; }
     .chip.good { background:#e6f5ec; color:#1d6b3a; border-color:#c8e9d5; }
@@ -85,7 +86,7 @@
   </header>
   <div class="layout">
     <aside>
-      <div class="hint">左侧按“整图 → 子图”分层。选整图时橙框只覆盖父图范围；选子图时橙框只覆盖该子图范围，并额外以蓝虚线显示父图范围。框与坐标都来自 manifest。</div>
+      <div class="hint">选择整图、子图或表格可定位到原 PDF。选择表格还可查看裁剪 PNG 和下载 CSV。</div>
       <div id="banner" role="status">
         <strong id="bannerTitle"></strong>
         <span id="bannerText"></span>
@@ -188,6 +189,7 @@
                                       || item.png === entry.parent_png) || null;
     }
     function labelOf(entry) {
+      if (entry.table_id) return '表 ' + entry.table_number;
       if (isChild(entry)) return `图 ${entry.figure_number} (${entry.panel_letter || '子图'})`;
       const sub = entry.subfigure ? entry.subfigure.toUpperCase() : '';
       const supp = entry.supplement ? ` -supplement ${entry.supplement}` : '';
@@ -407,6 +409,16 @@
     }
     function badge(entry) {
       const span = document.createElement('span');
+      if (entry.table_id) {
+        span.className = 'badge ' + (entry.status === 'extracted' ? 'split' : 'warn');
+        span.textContent = entry.status === 'extracted' ? '表格' : '表格待复核';
+        return span;
+      }
+      if (!isChild(entry) && entry.status === 'review_required') {
+        span.className = 'badge warn';
+        span.textContent = entry.png ? '有裁剪 · 图框待复核' : '图框待复核';
+        return span;
+      }
       const state = entry.panel_status || (isChild(entry) ? 'split' : 'none');
       span.className = 'badge ' + (state === 'split' ? 'split' : state === 'review_required' ? 'warn' : 'none');
       span.textContent = isChild(entry)
@@ -423,6 +435,7 @@
     function buildRow(entry, className, onSelect) {
       const button = document.createElement('button');
       button.className = className;
+      if (entry.png) button.dataset.previewFile = entry.png;
       button.append(thumbnail(entry));
       const copy = document.createElement('span');
       const title = document.createElement('span');
@@ -460,6 +473,18 @@
       div.textContent = text;
       return div;
     }
+    function cropPreview(entry) {
+      const link = document.createElement('a');
+      link.href = rootUrl(activeDir + '/' + entry.png);
+      link.target = '_blank';
+      link.rel = 'noopener';
+      const img = thumbnail(entry);
+      img.loading = 'eager';
+      img.className = 'crop-preview';
+      img.alt = labelOf(entry) + '裁剪预览，点击查看原尺寸';
+      link.append(img);
+      return link;
+    }
     function renderDetail(entry) {
       const holder = $('detail');
       holder.replaceChildren();
@@ -467,6 +492,21 @@
       const heading = document.createElement('h2');
       heading.textContent = `${labelOf(entry)} · ${captionOf(entry)}`.slice(0, 180);
       holder.append(heading);
+      if (entry.table_id) {
+        holder.append(note(`PDF 第 ${entry.page} 页 · ${entry.row_count ?? '—'} 行 × ${entry.column_count ?? '—'} 列`));
+        if (entry.csv) {
+          const csv = document.createElement('a');
+          csv.href = rootUrl(activeDir + '/' + entry.csv);
+          csv.download = basename(entry.csv);
+          csv.textContent = '下载 CSV';
+          holder.append(csv);
+        }
+        if (entry.png) {
+          holder.append(cropPreview(entry));
+        }
+        if (entry.reason) holder.append(note(entry.reason));
+        return;
+      }
       const info = metaOf(entry);
       const rows = [
         ['清单条目', `${entry.figure_id || '—'} · PDF 第 ${entry.page} 页 · 状态 ${entry.status || '—'}`],
@@ -489,6 +529,7 @@
         row.append(code);
         holder.append(row);
       }
+      if (entry.png) holder.append(cropPreview(entry));
     }
     function renderList() {
       const holder = $('figures');
@@ -509,6 +550,8 @@
             box.append(buildRow(child, 'child', (item, button) => selectEntry(item, button)));
             children += 1;
           }
+        } else if (entry.status === 'review_required' && entry.png) {
+          box.append(note('已保存裁剪 PNG，原页边界待核对。'));
         } else if (entry.panel_reason) {
           box.append(note(`未切分子图：${entry.panel_reason}`));
         } else if (!entry.png) {
@@ -517,8 +560,15 @@
         group.append(box);
         holder.append(group);
       }
-      const total = manifest && manifest.counts ? manifest.counts : {};
-      status(`已读取 ${parents} 个整图 / ${children} 个子图（清单记录 ${total.figures ?? parents} 父图 / ${total.panels ?? 0} 子图）；目录：${activeDir || '默认'}；来源：${sourcePdfName()}`);
+      const tables = Array.isArray(manifest?.tables) ? manifest.tables : [];
+      if (tables.length) {
+        const section = document.createElement('section');
+        section.className = 'group';
+        section.append(note('表格'));
+        for (const table of tables) section.append(buildRow(table, 'parent item', selectEntry));
+        holder.prepend(section);
+      }
+      status(`已读取 ${parents} 个整图 / ${children} 个子图 / ${tables.length} 个表格；目录：${activeDir || '默认'}；来源：${sourcePdfName()}`);
     }
 
     /* ---------------------------------------------------------------------
@@ -688,8 +738,17 @@
     }
     async function usePdfSource(source, info) {
       await destroyPdf();
-      // pdf.js >= 5 takes a parameter object: { url } or { data }
-      pdf = await pdfjsLib.getDocument(source).promise;
+      // The standalone preview serves PDF.js directly, so its auxiliary
+      // assets need explicit URLs (including OpenJPEG for JPX images).
+      const assets = new URL('../../frontend/node_modules/pdfjs-dist/', import.meta.url);
+      pdf = await pdfjsLib.getDocument({
+        ...source,
+        wasmUrl: new URL('wasm/', assets).href,
+        cMapUrl: new URL('cmaps/', assets).href,
+        cMapPacked: true,
+        standardFontDataUrl: new URL('standard_fonts/', assets).href,
+        iccUrl: new URL('iccs/', assets).href,
+      }).promise;
       activePdf = info || activePdf;
       $('prev').disabled = false;
       $('next').disabled = false;
@@ -773,11 +832,11 @@
       const x = box.x * dpr, y = box.y * dpr;
       const w = Math.max(1, box.w * dpr), h = Math.max(1, box.h * dpr);
       overlayCtx.save();
-      overlayCtx.fillStyle = color.fill;
       overlayCtx.strokeStyle = color.stroke;
       overlayCtx.lineWidth = Math.max(2, 2 * dpr);
       if (dashed) overlayCtx.setLineDash([7 * dpr, 5 * dpr]);
-      overlayCtx.fillRect(x, y, w, h);
+      // Keep PDF content visible under the selection overlay; even a light
+      // fill can wash out pale embedded figures.
       overlayCtx.strokeRect(x, y, w, h);
       if (label) {
         overlayCtx.setLineDash([]);
@@ -844,13 +903,11 @@
         // the orange solid box marks the selected child only.
         const parentBox = boxInViewport(parent, viewport, page);
         if (parentBox) drawBox(parentBox,
-          { fill: 'rgba(53, 107, 209, .05)', stroke: '#356bd1' },
+          { stroke: '#356bd1' },
           '父图 ' + labelOf(parent), true);
       }
       if (box) {
-        drawBox(box, child
-          ? { fill: 'rgba(255, 158, 34, .22)', stroke: '#e87500' }
-          : { fill: 'rgba(255, 158, 34, .14)', stroke: '#e87500' },
+        drawBox(box, { stroke: '#e87500' },
           child ? `子图 (${entry.panel_letter || '?'})` : '整图');
       }
 
@@ -888,12 +945,26 @@
       return lines.join('\n');
     }
 
-    async function selectEntry(entry, button) {
+    function activateEntry(entry, button) {
       document.querySelectorAll('.parent, .child').forEach((el) => el.classList.remove('active'));
       if (button) button.classList.add('active');
       current = entry;
       renderDetail(entry);
       viewPage = entry.page;
+    }
+
+    function selectInitialEntry() {
+      const entry = allEntries().find((item) => !isChild(item) && item.png)
+        || allEntries().find((item) => item.png)
+        || manifest?.tables?.find((item) => item.png);
+      if (!entry) return;
+      const button = [...$('figures').querySelectorAll('[data-preview-file]')]
+        .find((item) => item.dataset.previewFile === entry.png);
+      activateEntry(entry, button);
+    }
+
+    async function selectEntry(entry, button) {
+      activateEntry(entry, button);
       if (!pdf) await ensurePdf();
       await renderPage(entry, viewPage);
     }
@@ -921,6 +992,7 @@
       $('coords').textContent = '';
       $('prev').disabled = true;
       $('next').disabled = true;
+      selectInitialEntry();
       await autoLoadPdf();
     }
     $('dirSelect').addEventListener('change', (event) => {
@@ -983,6 +1055,7 @@
       setActiveDir(currentDirFromLocation(), false);
       await loadDirList();
       await readManifest();
+      selectInitialEntry();
       await autoLoadPdf();
     } catch (error) {
       status(`${error.message}。请通过本地 HTTP 服务打开此页面。`);

@@ -21,13 +21,14 @@ Return shape (always a dict, never raises for a missing/broken provider)::
       "confirmation": "ai_suggested_verified" | "manual_review_required",
       "selected_candidate": int | None,
       "suggested_box": [x0, y0, x1, y1] | None,
+      "panels": [{"letter": "A", "box": [x0, y0, x1, y1]}] | None,
       "reason": str,
       "provider": str | None,
     }
 
-The caller (``extract_figures.py``) is responsible for validating any returned
-box against the page, the caption's column and neighbouring candidates before
-it is believed; this module only relays the suggestion.
+For figure-location review the caller validates the selected candidate against
+the page and neighbouring candidates. For panel splitting, the caller validates
+the complete set of returned boxes against the figure and detected labels.
 """
 
 from __future__ import annotations
@@ -135,6 +136,7 @@ def review(cropped_image: Any,
         "confirmation": result.get("confirmation") or "manual_review_required",
         "selected_candidate": result.get("selected_candidate"),
         "suggested_box": result.get("suggested_box"),
+        "panels": result.get("panels"),
         "reason": result.get("reason") or "",
         "provider": result.get("provider") or getattr(provider, "__name__", "provider"),
     }

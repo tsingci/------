@@ -1,0 +1,587 @@
+{
+  "实验名称": "基线第三次——Figure 2C / T60 / CyA+ 人工显式映射受控核验",
+  "运行编号": "20261130-162159",
+  "生成时间": "2026-11-30T16:22:06",
+  "运行目录": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159",
+  "说明": "人工明确指定映射后的受控核验，不代表自动识别泛化能力。",
+  "预检": {
+    "PDF_SHA256": "63ad4393a4e48f6c5c927a6e25e6153ba72259b98380c239d595d64dcf21b81f",
+    "映射声明PDF_SHA256一致": true,
+    "原始工作簿": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\论文\\elife-103497-fig2-data1.xlsx",
+    "原始工作簿SHA256_运行前": "becb47c67d91a165a788004b32736eae792bf7e8fbd75e2f0c445c43845b9a2a",
+    "源表": "Figure 2b",
+    "范围": "M5:M31",
+    "有效数字个数": 27,
+    "均值": 65.037919,
+    "ROI归一化": [
+      0.67,
+      0.085,
+      0.81,
+      0.23
+    ],
+    "ROI页面坐标": [
+      410.04,
+      67.32,
+      495.72,
+      182.16
+    ],
+    "刻度": [
+      100,
+      50,
+      0
+    ],
+    "bar_index": 2
+  },
+  "原始工作簿SHA256_运行后": "becb47c67d91a165a788004b32736eae792bf7e8fbd75e2f0c445c43845b9a2a",
+  "原始工作簿未被修改": true,
+  "映射修正次数": 1,
+  "映射修正记录": [
+    {
+      "第几次修正": 1,
+      "原bar_index": 2,
+      "新bar_index": 3,
+      "修正后问题": [
+        "刻度 [76.74, 127.08, 177.43] 不是 100/50/0"
+      ],
+      "修正后决策": "consistent",
+      "映射文件": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\mapping_correction_1.json",
+      "审计输出": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full_correction_1"
+    }
+  ],
+  "工作簿副本": {
+    "full": {
+      "variant": "full",
+      "path": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\full.xlsx",
+      "sha256": "a82eaa6bbde68abc1df42da7723695672e0099cec2c34cfff051ce72523f5759",
+      "cells_before": 27,
+      "cells_after": 27,
+      "mean_before": 65.037919,
+      "mean_after": 65.037919,
+      "changed_cells": []
+    },
+    "plus20": {
+      "variant": "plus20",
+      "path": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\plus20.xlsx",
+      "sha256": "a9160e3bf6c512f948b3e8560c12f28541809ab2f7b436bee830c17798f2f0de",
+      "cells_before": 27,
+      "cells_after": 27,
+      "mean_before": 65.037919,
+      "mean_after": 85.037919,
+      "changed_cells": [
+        {
+          "cell": "M5",
+          "old": 71.653543,
+          "new": 91.653543
+        },
+        {
+          "cell": "M6",
+          "old": 59.42029,
+          "new": 79.42029
+        },
+        {
+          "cell": "M7",
+          "old": 74.83871,
+          "new": 94.83871
+        },
+        {
+          "cell": "M8",
+          "old": 84.40367,
+          "new": 104.40367
+        },
+        {
+          "cell": "M9",
+          "old": 72.413793,
+          "new": 92.413793
+        },
+        {
+          "cell": "M10",
+          "old": 80.0,
+          "new": 100.0
+        },
+        {
+          "cell": "M11",
+          "old": 86.206897,
+          "new": 106.206897
+        },
+        {
+          "cell": "M12",
+          "old": 35.365854,
+          "new": 55.365854
+        },
+        {
+          "cell": "M13",
+          "old": 66.929134,
+          "new": 86.929134
+        },
+        {
+          "cell": "M14",
+          "old": 64.583333,
+          "new": 84.583333
+        },
+        {
+          "cell": "M15",
+          "old": 75.294118,
+          "new": 95.294118
+        },
+        {
+          "cell": "M16",
+          "old": 79.347826,
+          "new": 99.347826
+        },
+        {
+          "cell": "M17",
+          "old": 61.176471,
+          "new": 81.176471
+        },
+        {
+          "cell": "M18",
+          "old": 61.052632,
+          "new": 81.052632
+        },
+        {
+          "cell": "M19",
+          "old": 30.612245,
+          "new": 50.612245
+        },
+        {
+          "cell": "M20",
+          "old": 74.285714,
+          "new": 94.285714
+        },
+        {
+          "cell": "M21",
+          "old": 52.459016,
+          "new": 72.459016
+        },
+        {
+          "cell": "M22",
+          "old": 58.895706,
+          "new": 78.895706
+        },
+        {
+          "cell": "M23",
+          "old": 57.03125,
+          "new": 77.03125
+        },
+        {
+          "cell": "M24",
+          "old": 77.165354,
+          "new": 97.165354
+        },
+        {
+          "cell": "M25",
+          "old": 69.61326,
+          "new": 89.61326
+        },
+        {
+          "cell": "M26",
+          "old": 35.53719,
+          "new": 55.53719
+        },
+        {
+          "cell": "M27",
+          "old": 74.820144,
+          "new": 94.820144
+        },
+        {
+          "cell": "M28",
+          "old": 85.093168,
+          "new": 105.093168
+        },
+        {
+          "cell": "M29",
+          "old": 34.677419,
+          "new": 54.677419
+        },
+        {
+          "cell": "M30",
+          "old": 63.212435,
+          "new": 83.212435
+        },
+        {
+          "cell": "M31",
+          "old": 69.934641,
+          "new": 89.934641
+        }
+      ]
+    },
+    "blank": {
+      "variant": "blank",
+      "path": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\blank.xlsx",
+      "sha256": "a74410b3ca72dfa1a5467b2a9e655b503c4760bc0ea004cd283ef300d50aaa1f",
+      "cells_before": 27,
+      "cells_after": 17,
+      "mean_before": 65.037919,
+      "mean_after": 66.473132,
+      "changed_cells": [
+        {
+          "cell": "M22",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M23",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M24",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M25",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M26",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M27",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M28",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M29",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M30",
+          "old": "cleared",
+          "new": null
+        },
+        {
+          "cell": "M31",
+          "old": "cleared",
+          "new": null
+        }
+      ]
+    }
+  },
+  "三项结果": {
+    "full": {
+      "变体": "完整数据副本",
+      "预期决策": "consistent",
+      "核对问题": [
+        "刻度 [76.74, 127.08, 177.43] 不是 100/50/0"
+      ],
+      "通过": false,
+      "审计进程": {
+        "command": "E:\\software\\AI\\miniconda3\\python.exe -m chartaudit audit E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\论文\\Rudgalvyte-et-al-eLife-103497.pdf E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\full.xlsx --target Figure 2C --mapping E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\mapping_figure2c_t60_cya_plus.json --out E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full",
+        "cwd": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目",
+        "returncode": 0,
+        "stdout": "ChartAudit audit -> E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full\n  items=1 一致=1 有差异=0 待复核=0\n  [i001] 一致     图 2C | 图上读数区间 [63.556, 66.443] 完全落入源表复算允许区间 [62.294, 67.782]，判定一致。\n  JSON: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full\\report.json  CSV: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full\\report.csv  summary: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full\\summary.json\n",
+        "stderr": "",
+        "requested_out": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full",
+        "actual_out": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full"
+      },
+      "报告摘要": {
+        "decision": "consistent",
+        "decision_reason": "图上读数区间 [63.556, 66.443] 完全落入源表复算允许区间 [62.294, 67.782]，判定一致。",
+        "read_value": 64.9995,
+        "read_interval": [
+          63.5561,
+          66.4429
+        ],
+        "read_rect": [
+          456.48,
+          111.98,
+          477.67,
+          177.43
+        ],
+        "read_bar_count": 4,
+        "read_axis_ticks": [
+          76.74,
+          127.08,
+          177.43
+        ],
+        "source_sheet": "Figure 2b",
+        "source_range": "M5:M31",
+        "source_aggregate": "mean",
+        "source_value": 65.037919,
+        "source_n": 27,
+        "source_expected_n": 27,
+        "source_missing_cells": [],
+        "evidence_image": "evidence/i001_consistent.png",
+        "证据文件存在": true,
+        "证据文件字节": 310006,
+        "证据文件路径": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full\\evidence\\i001_consistent.png",
+        "映射模式": "explicit",
+        "映射规格": {
+          "sheet": "Figure 2b",
+          "column": "M",
+          "rows": [
+            5,
+            31
+          ],
+          "unit": "%",
+          "aggregate": "mean",
+          "caption_sub": "C",
+          "figure_number": "2",
+          "page": 6,
+          "roi": [
+            0.67,
+            0.085,
+            0.81,
+            0.23
+          ],
+          "axis_tick_values": [
+            100.0,
+            50.0,
+            0.0
+          ],
+          "bar_index": 2,
+          "note": "人工明确指定的受控核验映射：PDF 第 6 页上方 Figure 2C 的 T60 CyA+ 灰柱（ROI 内检测到的 4 个矢量矩形中，右侧同一根柱的两个矩形，索引 2/3；取索引 2 即右数第 2 个检测结果），刻度自上而下 100/50/0；源数据取 Figure 2b!M5:M31（T60、CyA+，n=27）的算术平均，单位 %。此映射不代表自动识别能力。"
+        },
+        "目标": {
+          "figure": "2",
+          "subpanel": "C",
+          "page": 6,
+          "category": "T60 CyA+",
+          "specified_by": "explicit"
+        },
+        "单位": {
+          "chart": "%",
+          "source": "%",
+          "factor": 1.0,
+          "aligned": true
+        },
+        "原始JSON路径": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\full\\report.json"
+      },
+      "使用的映射文件": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\mapping_figure2c_t60_cya_plus.json",
+      "bar_index": 2,
+      "放大证据图": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\evidence_zoom\\full_consistent.png"
+    },
+    "plus20": {
+      "变体": "M5:M31 有效数字 +20 副本",
+      "预期决策": "difference",
+      "核对问题": [
+        "刻度 [76.74, 127.08, 177.43] 不是 100/50/0"
+      ],
+      "通过": false,
+      "审计进程": {
+        "command": "E:\\software\\AI\\miniconda3\\python.exe -m chartaudit audit E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\论文\\Rudgalvyte-et-al-eLife-103497.pdf E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\plus20.xlsx --target Figure 2C --mapping E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\mapping_figure2c_t60_cya_plus.json --out E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20",
+        "cwd": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目",
+        "returncode": 0,
+        "stdout": "ChartAudit audit -> E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20\n  items=1 一致=0 有差异=1 待复核=0\n  [i001] 有差异    图 2C | 图上读数区间 [63.556, 66.443] 与源表复算允许区间 [81.894, 88.182] 完全分离，判定有差异。\n  JSON: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20\\report.json  CSV: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20\\report.csv  summary: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20\\summary.json\n",
+        "stderr": "",
+        "requested_out": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20",
+        "actual_out": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20"
+      },
+      "报告摘要": {
+        "decision": "difference",
+        "decision_reason": "图上读数区间 [63.556, 66.443] 与源表复算允许区间 [81.894, 88.182] 完全分离，判定有差异。",
+        "read_value": 64.9995,
+        "read_interval": [
+          63.5561,
+          66.4429
+        ],
+        "read_rect": [
+          456.48,
+          111.98,
+          477.67,
+          177.43
+        ],
+        "read_bar_count": 4,
+        "read_axis_ticks": [
+          76.74,
+          127.08,
+          177.43
+        ],
+        "source_sheet": "Figure 2b",
+        "source_range": "M5:M31",
+        "source_aggregate": "mean",
+        "source_value": 85.037919,
+        "source_n": 27,
+        "source_expected_n": 27,
+        "source_missing_cells": [],
+        "evidence_image": "evidence/i001_difference.png",
+        "证据文件存在": true,
+        "证据文件字节": 310006,
+        "证据文件路径": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20\\evidence\\i001_difference.png",
+        "映射模式": "explicit",
+        "映射规格": {
+          "sheet": "Figure 2b",
+          "column": "M",
+          "rows": [
+            5,
+            31
+          ],
+          "unit": "%",
+          "aggregate": "mean",
+          "caption_sub": "C",
+          "figure_number": "2",
+          "page": 6,
+          "roi": [
+            0.67,
+            0.085,
+            0.81,
+            0.23
+          ],
+          "axis_tick_values": [
+            100.0,
+            50.0,
+            0.0
+          ],
+          "bar_index": 2,
+          "note": "人工明确指定的受控核验映射：PDF 第 6 页上方 Figure 2C 的 T60 CyA+ 灰柱（ROI 内检测到的 4 个矢量矩形中，右侧同一根柱的两个矩形，索引 2/3；取索引 2 即右数第 2 个检测结果），刻度自上而下 100/50/0；源数据取 Figure 2b!M5:M31（T60、CyA+，n=27）的算术平均，单位 %。此映射不代表自动识别能力。"
+        },
+        "目标": {
+          "figure": "2",
+          "subpanel": "C",
+          "page": 6,
+          "category": "T60 CyA+",
+          "specified_by": "explicit"
+        },
+        "单位": {
+          "chart": "%",
+          "source": "%",
+          "factor": 1.0,
+          "aligned": true
+        },
+        "原始JSON路径": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\plus20\\report.json"
+      },
+      "使用的映射文件": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\mapping_figure2c_t60_cya_plus.json",
+      "bar_index": 2,
+      "放大证据图": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\evidence_zoom\\plus20_difference.png"
+    },
+    "blank": {
+      "变体": "M22:M31 留空副本",
+      "预期决策": "review",
+      "核对问题": [
+        "range M5:M21 != M5:M31",
+        "刻度 [76.74, 127.08, 177.43] 不是 100/50/0"
+      ],
+      "通过": false,
+      "审计进程": {
+        "command": "E:\\software\\AI\\miniconda3\\python.exe -m chartaudit audit E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\论文\\Rudgalvyte-et-al-eLife-103497.pdf E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\workbooks\\blank.xlsx --target Figure 2C --mapping E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\mapping_figure2c_t60_cya_plus.json --out E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank",
+        "cwd": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目",
+        "returncode": 0,
+        "stdout": "ChartAudit audit -> E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank\n  items=1 一致=0 有差异=0 待复核=1\n  [i001] 待复核    图 2C | 源表声明的观测区间存在 10 个空单元格（应有 27 个，实得 17 个）：无法在不推测缺失值的前提下独立复算，因此保留待复核。\n  JSON: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank\\report.json  CSV: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank\\report.csv  summary: E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank\\summary.json\n",
+        "stderr": "",
+        "requested_out": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank",
+        "actual_out": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank"
+      },
+      "报告摘要": {
+        "decision": "review",
+        "decision_reason": "源表声明的观测区间存在 10 个空单元格（应有 27 个，实得 17 个）：无法在不推测缺失值的前提下独立复算，因此保留待复核。",
+        "read_value": 64.9995,
+        "read_interval": [
+          63.5561,
+          66.4429
+        ],
+        "read_rect": [
+          456.48,
+          111.98,
+          477.67,
+          177.43
+        ],
+        "read_bar_count": 4,
+        "read_axis_ticks": [
+          76.74,
+          127.08,
+          177.43
+        ],
+        "source_sheet": "Figure 2b",
+        "source_range": "M5:M21",
+        "source_aggregate": "mean",
+        "source_value": 66.473132,
+        "source_n": 17,
+        "source_expected_n": 27,
+        "source_missing_cells": [
+          "M22",
+          "M23",
+          "M24",
+          "M25",
+          "M26",
+          "M27",
+          "M28",
+          "M29",
+          "M30",
+          "M31"
+        ],
+        "evidence_image": "evidence/i001_review.png",
+        "证据文件存在": true,
+        "证据文件字节": 310006,
+        "证据文件路径": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank\\evidence\\i001_review.png",
+        "映射模式": "explicit",
+        "映射规格": {
+          "sheet": "Figure 2b",
+          "column": "M",
+          "rows": [
+            5,
+            31
+          ],
+          "unit": "%",
+          "aggregate": "mean",
+          "caption_sub": "C",
+          "figure_number": "2",
+          "page": 6,
+          "roi": [
+            0.67,
+            0.085,
+            0.81,
+            0.23
+          ],
+          "axis_tick_values": [
+            100.0,
+            50.0,
+            0.0
+          ],
+          "bar_index": 2,
+          "note": "人工明确指定的受控核验映射：PDF 第 6 页上方 Figure 2C 的 T60 CyA+ 灰柱（ROI 内检测到的 4 个矢量矩形中，右侧同一根柱的两个矩形，索引 2/3；取索引 2 即右数第 2 个检测结果），刻度自上而下 100/50/0；源数据取 Figure 2b!M5:M31（T60、CyA+，n=27）的算术平均，单位 %。此映射不代表自动识别能力。"
+        },
+        "目标": {
+          "figure": "2",
+          "subpanel": "C",
+          "page": 6,
+          "category": "T60 CyA+",
+          "specified_by": "explicit"
+        },
+        "单位": {
+          "chart": "%",
+          "source": "%",
+          "factor": 1.0,
+          "aligned": true
+        },
+        "原始JSON路径": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\audit\\blank\\report.json"
+      },
+      "使用的映射文件": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\mapping_figure2c_t60_cya_plus.json",
+      "bar_index": 2,
+      "放大证据图": "E:\\zh3g\\Desktop\\Soochow_University\\graduate_third_one\\机器视觉\\机器视觉项目\\test\\实验材料与结果\\基线第三次\\runs\\20261130-162159\\evidence_zoom\\blank_review.png"
+    }
+  },
+  "总体结论": "FAIL/blocked：至少一项未通过；不得视为通过，需人工复核。",
+  "machine": {
+    "expected": {
+      "full": "consistent",
+      "plus20": "difference",
+      "blank": "review"
+    },
+    "observed": {
+      "full": "consistent",
+      "plus20": "difference",
+      "blank": "review"
+    },
+    "passed": {
+      "full": false,
+      "plus20": false,
+      "blank": false
+    },
+    "overall_ok": false
+  },
+  "限制": [
+    "本实验是人工显式指定映射后的受控核验，不评价自动映射的泛化能力。",
+    "证据 PNG 由 ChartAudit 生成；脚本通过几何坐标、刻度、源表范围/均值/空值进行程序核对，当前运行模型无法直接观看图片，放大证据图供人工肉眼复核。",
+    "若任一核对失败，结论写为 FAIL/blocked，不伪造通过。"
+  ]
+}

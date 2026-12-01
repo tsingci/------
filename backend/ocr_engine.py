@@ -18,12 +18,12 @@ def _engine():
     return RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
 
 
-def lines_from_page(page, clip=None):
+def lines_from_page(page, clip=None, max_scale=2.4):
     """Return (text, page rectangle, confidence) in PDF coordinates."""
     region = pymupdf.Rect(clip) & page.rect if clip is not None else page.rect
     if region.is_empty or region.is_infinite:
         return []
-    scale = min(2.4, 1600 / max(region.width, region.height))
+    scale = min(float(max_scale), 1600 / max(region.width, region.height))
     pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=region,
                             colorspace=pymupdf.csRGB, alpha=False)
     rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)

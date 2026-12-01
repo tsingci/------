@@ -6,6 +6,7 @@ self-contained and need no sample papers.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import math
@@ -80,6 +81,59 @@ def make_panel_pdf(path, letters=("A", "B", "C", "D"),
             page.draw_rect(pymupdf.Rect(30, 200, 560, 620), color=(0.15, 0.15, 0.15),
                            width=0.4)
         page.insert_text((40, 640), caption, fontsize=9)
+        doc.save(path)
+    return Path(path)
+
+
+def make_asymmetric_panel_pdf(path):
+    """A two-panel stack beside one panel spanning both rows."""
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=595, height=842)
+        cells = [(40, 210, 255, 395), (40, 420, 255, 610),
+                 (295, 210, 550, 610)]
+        for letter, (left, top, right, bottom) in zip("ABC", cells):
+            page.draw_rect(pymupdf.Rect(left, top, right, bottom),
+                           color=(0.1, 0.1, 0.1), width=0.7)
+            page.insert_text((left + 9, top + 20), letter, fontsize=12,
+                             fontname="hebo")
+            # A few separated marks ensure the crop includes meaningful art.
+            for index in range(3):
+                x = left + 65 + index * 42
+                page.draw_line(pymupdf.Point(x, bottom - 45),
+                               pymupdf.Point(x, top + 60), width=2)
+        page.insert_text((40, 640),
+                         "Figure 3. An asymmetric arrangement with a spanning panel.",
+                         fontsize=9)
+        doc.save(path)
+    return Path(path)
+
+
+def make_linear_panel_pdf(path, orientation="row", dark=False):
+    """Three labeled panels arranged in a single row or a single column."""
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=595, height=842)
+        if orientation == "row":
+            cells = [(40, 240, 205, 440), (215, 240, 380, 440),
+                     (390, 240, 555, 440)]
+        else:
+            cells = [(90, 320, 505, 390), (90, 400, 505, 470),
+                     (90, 480, 505, 550)]
+        fill = (0.05, 0.05, 0.05) if dark else (1, 1, 1)
+        label_color = (1, 1, 1) if dark else (0, 0, 0)
+        for letter, (left, top, right, bottom) in zip("ABC", cells):
+            page.draw_rect(pymupdf.Rect(left, top, right, bottom),
+                           color=(0.1, 0.1, 0.1), fill=fill, width=0.7)
+            page.insert_text((left + 9, top + 20), letter, fontsize=12,
+                             fontname="hebo", color=label_color)
+            for index in range(3):
+                x = left + 55 + index * 35
+                page.draw_line(pymupdf.Point(x, top + 45),
+                               pymupdf.Point(x, bottom - 20),
+                               color=(0.2, 0.8, 0.6) if dark else (0.25, 0.35, 0.6),
+                               width=2)
+        page.insert_text((40, 640),
+                         "Figure 4. Three panels arranged in one %s." % orientation,
+                         fontsize=9)
         doc.save(path)
     return Path(path)
 
@@ -173,7 +227,7 @@ def test_extracts_png_and_manifest(tmp_path, capsys):
     manifest_path = out / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["source_pdf"] == "paper.pdf"
-    assert manifest["version"] == 3
+    assert manifest["version"] == ef.TOOL_VERSION
     assert manifest["counts"]["extracted"] == 1
     assert manifest["counts"]["review_required"] == 0
 
@@ -397,6 +451,64 @@ def _children(manifest):
     return [entry for entry in manifest["figures"] if entry.get("parent_id")]
 
 
+@pytest.mark.parametrize("bordered", [True, False])
+def test_captioned_pdf_table_exports_png_and_csv(tmp_path, bordered):
+    pdf = tmp_path / "table.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=400, height=500)
+        page.insert_text((50, 90), "Table 1. Test measurements.", fontsize=11)
+        columns = [50, 180, 300]
+        rows = [120, 150, 180, 210]
+        if bordered:
+            for y in rows:
+                page.draw_line((columns[0], y), (columns[-1], y), width=0.6)
+            for x in columns:
+                page.draw_line((x, rows[0]), (x, rows[-1]), width=0.6)
+        values = [["Group", "Value"], ["A", "12"], ["B", "34"]]
+        for row_index, row in enumerate(values):
+            for column_index, value in enumerate(row):
+                page.insert_text((columns[column_index] + 5,
+                                  rows[row_index] + 20), value, fontsize=10)
+        doc.save(pdf)
+
+    output = tmp_path / "tables"
+    output.mkdir()
+    assert ef._run(pdf, output, 2) == 0
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    tables = manifest["tables"]
+
+    assert len(tables) == 1
+    table, = tables
+    assert table["table_number"] == "1"
+    assert table["row_count"] == 3
+    assert table["column_count"] == 2
+    assert (output / table["png"]).is_file()
+    with (output / table["csv"]).open(encoding="utf-8-sig", newline="") as stream:
+        assert list(csv.reader(stream)) == [["Group", "Value"], ["A", "12"], ["B", "34"]]
+
+
+def test_uncaptioned_table_is_not_reported_as_a_table(tmp_path):
+    pdf = tmp_path / "uncaptioned.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=400, height=500)
+        page.insert_text((55, 140), "Group", fontsize=10)
+        page.insert_text((185, 140), "Value", fontsize=10)
+        page.insert_text((55, 170), "A", fontsize=10)
+        page.insert_text((185, 170), "12", fontsize=10)
+        page.insert_text((55, 200), "B", fontsize=10)
+        page.insert_text((185, 200), "34", fontsize=10)
+        doc.save(pdf)
+
+    document = ef.load_document(pdf)
+    output = tmp_path / "tables"
+    output.mkdir()
+    with pymupdf.open(pdf) as doc:
+        tables = ef._extract_captioned_tables(
+            doc[0], document.pages[0], output, ef.NameAllocator(output), 2)
+
+    assert tables == []
+
+
 def test_parent_png_is_kept_and_children_are_cut(tmp_path):
     pdf = make_panel_pdf(tmp_path / "plate.pdf")
     out = tmp_path / "out"
@@ -442,6 +554,40 @@ def test_parent_png_is_kept_and_children_are_cut(tmp_path):
                                          / (2 * child["page_raster_size_px"][0]), 8)
 
 
+def test_asymmetric_spanning_layout_is_split_recursively(tmp_path):
+    pdf = make_asymmetric_panel_pdf(tmp_path / "asymmetric.pdf")
+    out = tmp_path / "out"
+
+    assert run_cli(pdf, "--output", out) == 0
+    manifest = _manifest(out)
+    parent = next(entry for entry in manifest["figures"] if not entry.get("parent_id"))
+    children = _children(manifest)
+
+    assert parent["panel_status"] == "split"
+    assert {child["panel_letter"] for child in children} == {"A", "B", "C"}
+    boxes = {child["panel_letter"]: child["rect"] for child in children}
+    assert boxes["A"][0] < boxes["C"][0]
+    assert boxes["B"][0] < boxes["C"][0]
+    assert boxes["A"][1] < boxes["B"][1]
+    assert boxes["C"][1] <= boxes["A"][1]
+    assert boxes["C"][3] >= boxes["B"][3]
+
+
+@pytest.mark.parametrize(("orientation", "dark"),
+                         [("row", True), ("column", False)])
+def test_linear_single_axis_layouts_are_split(tmp_path, orientation, dark):
+    pdf = make_linear_panel_pdf(tmp_path / (orientation + ".pdf"), orientation, dark)
+    out = tmp_path / "out"
+
+    assert run_cli(pdf, "--output", out) == 0
+    manifest = _manifest(out)
+    parent = next(entry for entry in manifest["figures"] if not entry.get("parent_id"))
+    children = _children(manifest)
+
+    assert parent["panel_status"] == "split"
+    assert sorted(child["panel_letter"] for child in children) == ["A", "B", "C"]
+
+
 def test_panel_crops_do_not_overlap(tmp_path):
     pdf = make_panel_pdf(tmp_path / "plate.pdf")
     out = tmp_path / "out"
@@ -458,6 +604,56 @@ def test_panel_crops_do_not_overlap(tmp_path):
         for second in children[index + 1:]:
             assert not overlap(first["rect"], second["rect"]), (
                 "%s and %s overlap" % (first["panel_letter"], second["panel_letter"]))
+
+
+def test_caption_panel_ranges_are_only_ocr_hints(monkeypatch):
+    assert ef._caption_panel_hints("Figure 3. Panels (a), (b–d) show the results.") \
+        == {"A", "B", "C", "D"}
+    monkeypatch.setattr(ef, "_text_panel_letters", lambda record, region: [])
+    monkeypatch.setattr(ef, "_vector_panel_letters", lambda page, record, region: [])
+    monkeypatch.setattr(ef, "_ocr_panel_letters", lambda page, region, max_scale=2.4: [])
+
+    assert ef.detect_panel_letters(None, object(), (0, 0, 100, 100),
+                                   caption="(A–C) results") == []
+
+
+def test_ai_panel_fallback_accepts_only_complete_non_overlapping_boxes(monkeypatch,
+                                                                      tmp_path):
+    labels = [ef.PanelLetter("A", (20, 30, 26, 36), "ocr"),
+              ef.PanelLetter("B", (120, 30, 126, 36), "ocr")]
+    monkeypatch.setattr(ef.figure_ai_fallback, "is_enabled", lambda: True)
+    monkeypatch.setattr(ef.figure_ai_fallback, "review", lambda *args, **kwargs: {
+        "status": "ok",
+        "panels": [{"letter": "A", "box": [10, 20, 105, 120]},
+                   {"letter": "B", "box": [110, 20, 210, 120]}],
+    })
+
+    panels = ef._ai_panel_split(tmp_path / "figure.png", (10, 20, 210, 120), labels)
+
+    assert [(panel.letter, panel.source) for panel in panels] == [("A", "ai"), ("B", "ai")]
+
+
+@pytest.mark.parametrize(
+    "proposed",
+    [
+        [{"letter": "A", "box": [10, 20, 120, 120]}],  # missing B
+        [{"letter": "A", "box": [10, 20, 125, 120]},
+         {"letter": "B", "box": [110, 20, 210, 120]}],  # overlap
+        [{"letter": "A", "box": [10, 20, 105, 120]},
+         {"letter": "B", "box": [110, 20, 210, 120]},
+         {"letter": "C", "box": [50, 40, 80, 90]}],  # unknown label
+    ],
+)
+def test_ai_panel_fallback_rejects_incomplete_or_invalid_boxes(monkeypatch, tmp_path,
+                                                               proposed):
+    labels = [ef.PanelLetter("A", (20, 30, 26, 36), "ocr"),
+              ef.PanelLetter("B", (120, 30, 126, 36), "ocr")]
+    monkeypatch.setattr(ef.figure_ai_fallback, "is_enabled", lambda: True)
+    monkeypatch.setattr(ef.figure_ai_fallback, "review", lambda *args, **kwargs: {
+        "status": "ok", "panels": proposed,
+    })
+
+    assert ef._ai_panel_split(tmp_path / "figure.png", (10, 20, 210, 120), labels) is None
 
 
 def test_panel_crops_include_their_own_letter(tmp_path):

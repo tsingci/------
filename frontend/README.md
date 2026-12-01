@@ -12,6 +12,7 @@ npm.cmd run dev       # 本地开发，默认 http://localhost:5173
 ```
 
 - 生产构建：纯静态产物，输出到 `frontend/dist`，接口走同源 `/api`。
+  `prebuild` 会执行 `sync-pdf-assets.mjs`，把 PDF.js 的 cMap / 标准字体 / wasm 同步到 `public/pdfjs`。
 - 开发联调：Vite 把 `/api` 代理到 `http://127.0.0.1:8872`（可用环境变量 `VITE_API_PROXY` 覆盖）。
 - 单页路由使用 hash（`#/audit/<id>`），直接刷新深链接可用。
 

@@ -1,0 +1,4337 @@
+[
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 3 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\643960v1_fig1.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1593.0,
+      1380.0
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "rect": [
+          126.0,
+          157.0,
+          514.0,
+          686.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            172,
+            157,
+            505,
+            583
+          ]
+        }
+      },
+      {
+        "name": "C",
+        "rect": [
+          671.0,
+          155.0,
+          1065.0,
+          686.0
+        ],
+        "letter": "C",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            718,
+            155,
+            1055,
+            686
+          ]
+        }
+      },
+      {
+        "name": "P3",
+        "rect": [
+          1205.0,
+          164.0,
+          1593.0,
+          686.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            1251,
+            164,
+            1586,
+            341
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        2,
+        3,
+        1589,
+        1376
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 1230,
+            "x1": 1586,
+            "y": 165,
+            "len": 356,
+            "thick": 5
+          },
+          {
+            "x0": 149,
+            "x1": 505,
+            "y": 407,
+            "len": 356,
+            "thick": 5
+          },
+          {
+            "x0": 149,
+            "x1": 509,
+            "y": 658,
+            "len": 360,
+            "thick": 6
+          },
+          {
+            "x0": 697,
+            "x1": 1055,
+            "y": 656,
+            "len": 358,
+            "thick": 5
+          },
+          {
+            "x0": 1230,
+            "x1": 1588,
+            "y": 664,
+            "len": 358,
+            "thick": 5
+          },
+          {
+            "x0": 732,
+            "x1": 1088,
+            "y": 1109,
+            "len": 356,
+            "thick": 2
+          },
+          {
+            "x0": 256,
+            "x1": 1589,
+            "y": 1216,
+            "len": 1333,
+            "thick": 2
+          },
+          {
+            "x0": 256,
+            "x1": 1589,
+            "y": 1251,
+            "len": 1333,
+            "thick": 2
+          },
+          {
+            "x0": 620,
+            "x1": 1589,
+            "y": 1286,
+            "len": 969,
+            "thick": 19
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 155,
+            "y1": 661,
+            "x": 718,
+            "len": 506,
+            "thick": 6
+          },
+          {
+            "y0": 157,
+            "y1": 662,
+            "x": 172,
+            "len": 505,
+            "thick": 6
+          },
+          {
+            "y0": 164,
+            "y1": 668,
+            "x": 1251,
+            "len": 504,
+            "thick": 6
+          },
+          {
+            "y0": 164,
+            "y1": 532,
+            "x": 1340,
+            "len": 368,
+            "thick": 1
+          },
+          {
+            "y0": 196,
+            "y1": 660,
+            "x": 919,
+            "len": 464,
+            "thick": 1
+          }
+        ],
+        "available": true,
+        "frame_count": 0
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            1251,
+            164,
+            1586,
+            341
+          ],
+          "kind": "axes_L"
+        },
+        {
+          "rect": [
+            172,
+            157,
+            505,
+            583
+          ],
+          "kind": "axes_L"
+        },
+        {
+          "rect": [
+            718,
+            155,
+            1055,
+            686
+          ],
+          "kind": "axes_L"
+        }
+      ],
+      "horizontal_gutters": [
+        [
+          51,
+          87
+        ],
+        [
+          103,
+          122
+        ],
+        [
+          686,
+          700
+        ],
+        [
+          867,
+          898
+        ],
+        [
+          925,
+          951
+        ],
+        [
+          978,
+          1039
+        ],
+        [
+          1296,
+          1311
+        ],
+        [
+          1331,
+          1346
+        ]
+      ],
+      "vertical_gutters": [
+        [
+          3,
+          16
+        ]
+      ],
+      "cell_count": 3,
+      "letters": [
+        {
+          "text": "A",
+          "rect": [
+            13.0,
+            0.0,
+            64.0,
+            56.0
+          ],
+          "conf": 0.996
+        },
+        {
+          "text": "B",
+          "rect": [
+            573.0,
+            1.0,
+            618.0,
+            57.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "C",
+          "rect": [
+            1095.0,
+            5.0,
+            1136.0,
+            54.0
+          ],
+          "conf": 0.907
+        },
+        {
+          "text": "D",
+          "rect": [
+            16.0,
+            1038.0,
+            61.0,
+            1092.0
+          ],
+          "conf": 0.997
+        }
+      ],
+      "shared_regions": [
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            51,
+            87
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            103,
+            122
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            686,
+            700
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            867,
+            898
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            925,
+            951
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            978,
+            1039
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            1296,
+            1311
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            1331,
+            1346
+          ]
+        }
+      ],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\643960v1_fig1.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\643960v1_fig1_overlay.png",
+    "sub_images": [
+      {
+        "name": "B",
+        "rect": [
+          126.0,
+          157.0,
+          514.0,
+          686.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            172,
+            157,
+            505,
+            583
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\643960v1_fig1_B.png"
+      },
+      {
+        "name": "C",
+        "rect": [
+          671.0,
+          155.0,
+          1065.0,
+          686.0
+        ],
+        "letter": "C",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            718,
+            155,
+            1055,
+            686
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\643960v1_fig1_C.png"
+      },
+      {
+        "name": "P3",
+        "rect": [
+          1205.0,
+          164.0,
+          1593.0,
+          686.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            1251,
+            164,
+            1586,
+            341
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\643960v1_fig1_P3.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "字母 B、E 与留白分区一一对应，但候选区缺少可核对的坐标轴/正文证据，保留整图待复核。",
+    "source": "数据集\\figures\\641813v1_fig3.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1096.0,
+      1600.0
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "rect": [
+          0.0,
+          0.0,
+          1096.0,
+          364.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "image-letter",
+          "internal_plot_regions": [],
+          "internal_region_count": 0,
+          "status": "confirmed"
+        }
+      },
+      {
+        "name": "E",
+        "rect": [
+          0.0,
+          394.0,
+          1096.0,
+          1600.0
+        ],
+        "letter": "E",
+        "has_axes": false,
+        "evidence": {
+          "source": "image-letter",
+          "internal_plot_regions": [],
+          "internal_region_count": 0,
+          "status": "confirmed"
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        2,
+        1,
+        1094,
+        1597
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 56,
+            "x1": 1009,
+            "y": 402,
+            "len": 953,
+            "thick": 3
+          },
+          {
+            "x0": 735,
+            "x1": 1053,
+            "y": 523,
+            "len": 318,
+            "thick": 5
+          },
+          {
+            "x0": 735,
+            "x1": 1053,
+            "y": 662,
+            "len": 318,
+            "thick": 5
+          },
+          {
+            "x0": 739,
+            "x1": 900,
+            "y": 795,
+            "len": 161,
+            "thick": 4
+          },
+          {
+            "x0": 738,
+            "x1": 901,
+            "y": 906,
+            "len": 163,
+            "thick": 5
+          },
+          {
+            "x0": 733,
+            "x1": 939,
+            "y": 1213,
+            "len": 206,
+            "thick": 2
+          },
+          {
+            "x0": 732,
+            "x1": 939,
+            "y": 1343,
+            "len": 207,
+            "thick": 2
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 919,
+            "y1": 1183,
+            "x": 950,
+            "len": 264,
+            "thick": 1
+          },
+          {
+            "y0": 918,
+            "y1": 1182,
+            "x": 1077,
+            "len": 264,
+            "thick": 1
+          }
+        ],
+        "available": true,
+        "frame_count": 0
+      },
+      "structural_regions": [],
+      "horizontal_gutters": [
+        [
+          141,
+          177
+        ],
+        [
+          364,
+          393
+        ],
+        [
+          1365,
+          1387
+        ]
+      ],
+      "vertical_gutters": [],
+      "cell_count": 4,
+      "letters": [
+        {
+          "text": "B",
+          "rect": [
+            2.0,
+            175.0,
+            22.0,
+            201.0
+          ],
+          "conf": 1.0
+        },
+        {
+          "text": "E",
+          "rect": [
+            5.0,
+            1390.0,
+            21.0,
+            1411.0
+          ],
+          "conf": 0.994
+        }
+      ],
+      "segmentation": "letter-first",
+      "letter_regions": [
+        {
+          "name": "B",
+          "rect": [
+            0,
+            0,
+            1096,
+            364
+          ],
+          "internal": [],
+          "confirmed": true
+        },
+        {
+          "name": "E",
+          "rect": [
+            0,
+            394,
+            1096,
+            1600
+          ],
+          "internal": [],
+          "confirmed": true
+        }
+      ],
+      "guard": "letter_region_axis_text_unclear"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\641813v1_fig3.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\641813v1_fig3_overlay.png",
+    "sub_images": [
+      {
+        "name": "B",
+        "rect": [
+          0.0,
+          0.0,
+          1096.0,
+          364.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "image-letter",
+          "internal_plot_regions": [],
+          "internal_region_count": 0,
+          "status": "confirmed"
+        },
+        "image": "test\\子图切分验收\\新实现\\641813v1_fig3_B.png"
+      },
+      {
+        "name": "E",
+        "rect": [
+          0.0,
+          394.0,
+          1096.0,
+          1600.0
+        ],
+        "letter": "E",
+        "has_axes": false,
+        "evidence": {
+          "source": "image-letter",
+          "internal_plot_regions": [],
+          "internal_region_count": 0,
+          "status": "confirmed"
+        },
+        "image": "test\\子图切分验收\\新实现\\641813v1_fig3_E.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 2 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\628543v2_fig4.png",
+    "parent_rect": [
+      0.0,
+      7.0,
+      1574.0,
+      1570.0
+    ],
+    "candidates": [
+      {
+        "name": "P1",
+        "rect": [
+          0.0,
+          14.0,
+          1088.0,
+          742.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            118,
+            14,
+            1060,
+            736
+          ]
+        }
+      },
+      {
+        "name": "P2",
+        "rect": [
+          0.0,
+          761.0,
+          1088.0,
+          1483.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            118,
+            761,
+            1060,
+            1483
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        4,
+        13,
+        1568,
+        1564
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 117,
+            "x1": 1061,
+            "y": 14,
+            "len": 944,
+            "thick": 2
+          },
+          {
+            "x0": 396,
+            "x1": 744,
+            "y": 675,
+            "len": 348,
+            "thick": 3
+          },
+          {
+            "x0": 723,
+            "x1": 1031,
+            "y": 679,
+            "len": 308,
+            "thick": 2
+          },
+          {
+            "x0": 117,
+            "x1": 1061,
+            "y": 736,
+            "len": 944,
+            "thick": 2
+          },
+          {
+            "x0": 117,
+            "x1": 1061,
+            "y": 761,
+            "len": 944,
+            "thick": 2
+          },
+          {
+            "x0": 117,
+            "x1": 1061,
+            "y": 1483,
+            "len": 944,
+            "thick": 2
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 14,
+            "y1": 743,
+            "x": 118,
+            "len": 729,
+            "thick": 2
+          },
+          {
+            "y0": 14,
+            "y1": 738,
+            "x": 1060,
+            "len": 724,
+            "thick": 2
+          },
+          {
+            "y0": 761,
+            "y1": 1490,
+            "x": 118,
+            "len": 729,
+            "thick": 2
+          },
+          {
+            "y0": 761,
+            "y1": 1485,
+            "x": 1060,
+            "len": 724,
+            "thick": 2
+          }
+        ],
+        "available": true,
+        "frame_count": 4
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            118,
+            14,
+            1060,
+            736
+          ],
+          "kind": "closed_frame"
+        },
+        {
+          "rect": [
+            118,
+            761,
+            1060,
+            1483
+          ],
+          "kind": "closed_frame"
+        }
+      ],
+      "horizontal_gutters": [
+        [
+          15,
+          35
+        ],
+        [
+          720,
+          733
+        ],
+        [
+          742,
+          759
+        ],
+        [
+          762,
+          776
+        ]
+      ],
+      "vertical_gutters": [
+        [
+          1061,
+          1106
+        ],
+        [
+          1192,
+          1212
+        ],
+        [
+          1346,
+          1379
+        ]
+      ],
+      "cell_count": 6,
+      "letters": [],
+      "shared_regions": [
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            15,
+            35
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            720,
+            733
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            742,
+            759
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            762,
+            776
+          ]
+        }
+      ],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\628543v2_fig4.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\628543v2_fig4_overlay.png",
+    "sub_images": [
+      {
+        "name": "P1",
+        "rect": [
+          0.0,
+          14.0,
+          1088.0,
+          742.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            118,
+            14,
+            1060,
+            736
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\628543v2_fig4_P1.png"
+      },
+      {
+        "name": "P2",
+        "rect": [
+          0.0,
+          761.0,
+          1088.0,
+          1483.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            118,
+            761,
+            1060,
+            1483
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\628543v2_fig4_P2.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "检出字母 A、B，但只确认了 1 个完整边界（B）；其余保留整图待复核。",
+    "source": "数据集\\figures\\671404v1_fig1.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1442.0,
+      1600.0
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "rect": [
+          0.0,
+          0.0,
+          1442.0,
+          1600.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "image-letter",
+          "internal_plot_regions": [
+            {
+              "rect": [
+                0,
+                0,
+                1442,
+                514
+              ],
+              "axes_score": 0.467
+            },
+            {
+              "rect": [
+                0,
+                1061,
+                1442,
+                1600
+              ],
+              "axes_score": 0.675
+            }
+          ],
+          "internal_region_count": 2,
+          "status": "candidate"
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        1,
+        1,
+        1440,
+        1598
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 2,
+            "x1": 1441,
+            "y": 2,
+            "len": 1439,
+            "thick": 3
+          },
+          {
+            "x0": 2,
+            "x1": 1441,
+            "y": 52,
+            "len": 1439,
+            "thick": 3
+          },
+          {
+            "x0": 269,
+            "x1": 463,
+            "y": 127,
+            "len": 194,
+            "thick": 2
+          },
+          {
+            "x0": 500,
+            "x1": 701,
+            "y": 130,
+            "len": 201,
+            "thick": 2
+          },
+          {
+            "x0": 269,
+            "x1": 450,
+            "y": 130,
+            "len": 181,
+            "thick": 1
+          },
+          {
+            "x0": 272,
+            "x1": 486,
+            "y": 133,
+            "len": 214,
+            "thick": 3
+          },
+          {
+            "x0": 731,
+            "x1": 929,
+            "y": 133,
+            "len": 198,
+            "thick": 2
+          },
+          {
+            "x0": 502,
+            "x1": 717,
+            "y": 135,
+            "len": 215,
+            "thick": 2
+          },
+          {
+            "x0": 734,
+            "x1": 941,
+            "y": 138,
+            "len": 207,
+            "thick": 2
+          },
+          {
+            "x0": 713,
+            "x1": 915,
+            "y": 478,
+            "len": 202,
+            "thick": 2
+          },
+          {
+            "x0": 713,
+            "x1": 915,
+            "y": 492,
+            "len": 202,
+            "thick": 16
+          },
+          {
+            "x0": 2,
+            "x1": 955,
+            "y": 533,
+            "len": 953,
+            "thick": 3
+          },
+          {
+            "x0": 963,
+            "x1": 1441,
+            "y": 533,
+            "len": 478,
+            "thick": 3
+          },
+          {
+            "x0": 2,
+            "x1": 955,
+            "y": 582,
+            "len": 953,
+            "thick": 3
+          },
+          {
+            "x0": 963,
+            "x1": 1441,
+            "y": 582,
+            "len": 478,
+            "thick": 3
+          },
+          {
+            "x0": 151,
+            "x1": 629,
+            "y": 972,
+            "len": 478,
+            "thick": 3
+          },
+          {
+            "x0": 2,
+            "x1": 1441,
+            "y": 1062,
+            "len": 1439,
+            "thick": 3
+          },
+          {
+            "x0": 2,
+            "x1": 1441,
+            "y": 1112,
+            "len": 1439,
+            "thick": 3
+          },
+          {
+            "x0": 506,
+            "x1": 741,
+            "y": 1148,
+            "len": 235,
+            "thick": 1
+          },
+          {
+            "x0": 506,
+            "x1": 702,
+            "y": 1172,
+            "len": 196,
+            "thick": 2
+          },
+          {
+            "x0": 836,
+            "x1": 1017,
+            "y": 1240,
+            "len": 181,
+            "thick": 17
+          },
+          {
+            "x0": 1129,
+            "x1": 1429,
+            "y": 1392,
+            "len": 300,
+            "thick": 2
+          },
+          {
+            "x0": 836,
+            "x1": 1017,
+            "y": 1462,
+            "len": 181,
+            "thick": 17
+          },
+          {
+            "x0": 99,
+            "x1": 379,
+            "y": 1490,
+            "len": 280,
+            "thick": 2
+          },
+          {
+            "x0": 482,
+            "x1": 764,
+            "y": 1490,
+            "len": 282,
+            "thick": 2
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 715,
+            "y1": 939,
+            "x": 1351,
+            "len": 224,
+            "thick": 1
+          },
+          {
+            "y0": 1133,
+            "y1": 1492,
+            "x": 482,
+            "len": 359,
+            "thick": 3
+          },
+          {
+            "y0": 1163,
+            "y1": 1430,
+            "x": 1133,
+            "len": 267,
+            "thick": 3
+          },
+          {
+            "y0": 1169,
+            "y1": 1378,
+            "x": 103,
+            "len": 209,
+            "thick": 3
+          }
+        ],
+        "available": true,
+        "frame_count": 0
+      },
+      "structural_regions": [],
+      "horizontal_gutters": [
+        [
+          514,
+          530
+        ],
+        [
+          1042,
+          1060
+        ]
+      ],
+      "vertical_gutters": [],
+      "cell_count": 3,
+      "letters": [
+        {
+          "text": "A",
+          "rect": [
+            5.0,
+            64.0,
+            22.0,
+            84.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "B",
+          "rect": [
+            962.0,
+            59.0,
+            987.0,
+            89.0
+          ],
+          "conf": 1.0
+        }
+      ],
+      "segmentation": "letter-first",
+      "letter_regions": [
+        {
+          "name": "B",
+          "rect": [
+            0,
+            0,
+            1442,
+            1600
+          ],
+          "internal": [
+            {
+              "rect": [
+                0,
+                0,
+                1442,
+                514
+              ],
+              "axes_score": 0.467
+            },
+            {
+              "rect": [
+                0,
+                1061,
+                1442,
+                1600
+              ],
+              "axes_score": 0.675
+            }
+          ],
+          "confirmed": false
+        }
+      ],
+      "guard": "letter_boundary_partial"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\671404v1_fig1.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\671404v1_fig1_overlay.png",
+    "sub_images": [
+      {
+        "name": "B",
+        "rect": [
+          0.0,
+          0.0,
+          1442.0,
+          1600.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "image-letter",
+          "internal_plot_regions": [
+            {
+              "rect": [
+                0,
+                0,
+                1442,
+                514
+              ],
+              "axes_score": 0.467
+            },
+            {
+              "rect": [
+                0,
+                1061,
+                1442,
+                1600
+              ],
+              "axes_score": 0.675
+            }
+          ],
+          "internal_region_count": 2,
+          "status": "candidate"
+        },
+        "image": "test\\子图切分验收\\新实现\\671404v1_fig1_B.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 2 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\271171v2_fig5.png",
+    "parent_rect": [
+      16.0,
+      0.0,
+      1600.0,
+      802.0
+    ],
+    "candidates": [
+      {
+        "name": "P1",
+        "rect": [
+          16.0,
+          44.0,
+          854.0,
+          1011.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            104,
+            44,
+            833,
+            1011
+          ]
+        }
+      },
+      {
+        "name": "P2",
+        "rect": [
+          765.0,
+          45.0,
+          1600.0,
+          1011.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            867,
+            45,
+            1596,
+            1011
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        22,
+        6,
+        1596,
+        796
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 104,
+            "x1": 833,
+            "y": 760,
+            "len": 729,
+            "thick": 4
+          },
+          {
+            "x0": 867,
+            "x1": 1596,
+            "y": 760,
+            "len": 729,
+            "thick": 4
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 44,
+            "y1": 763,
+            "x": 104,
+            "len": 719,
+            "thick": 3
+          },
+          {
+            "y0": 45,
+            "y1": 763,
+            "x": 867,
+            "len": 718,
+            "thick": 3
+          }
+        ],
+        "available": true,
+        "frame_count": 0
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            104,
+            44,
+            833,
+            1011
+          ],
+          "kind": "axes_L"
+        },
+        {
+          "rect": [
+            867,
+            45,
+            1596,
+            1011
+          ],
+          "kind": "axes_L"
+        }
+      ],
+      "horizontal_gutters": [],
+      "vertical_gutters": [
+        [
+          51,
+          64
+        ],
+        [
+          113,
+          135
+        ],
+        [
+          767,
+          826
+        ],
+        [
+          876,
+          931
+        ],
+        [
+          1556,
+          1599
+        ]
+      ],
+      "cell_count": 2,
+      "letters": [],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\271171v2_fig5.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\271171v2_fig5_overlay.png",
+    "sub_images": [
+      {
+        "name": "P1",
+        "rect": [
+          16.0,
+          44.0,
+          854.0,
+          1011.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            104,
+            44,
+            833,
+            1011
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\271171v2_fig5_P1.png"
+      },
+      {
+        "name": "P2",
+        "rect": [
+          765.0,
+          45.0,
+          1600.0,
+          1011.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            867,
+            45,
+            1596,
+            1011
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\271171v2_fig5_P2.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 3 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\432002v5_fig1.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1182.0,
+      1600.0
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "rect": [
+          183.0,
+          477.0,
+          590.0,
+          1039.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            231,
+            477,
+            580,
+            900
+          ]
+        }
+      },
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          477.0,
+          307.0,
+          1039.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            11,
+            477,
+            299,
+            1001
+          ]
+        }
+      },
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          632.0,
+          185.0,
+          1039.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            11,
+            632,
+            180,
+            1018
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        2,
+        4,
+        1178,
+        1595
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 777,
+            "x1": 955,
+            "y": 41,
+            "len": 178,
+            "thick": 3
+          },
+          {
+            "x0": 595,
+            "x1": 772,
+            "y": 218,
+            "len": 177,
+            "thick": 3
+          },
+          {
+            "x0": 792,
+            "x1": 950,
+            "y": 242,
+            "len": 158,
+            "thick": 2
+          },
+          {
+            "x0": 778,
+            "x1": 955,
+            "y": 253,
+            "len": 177,
+            "thick": 13
+          },
+          {
+            "x0": 2,
+            "x1": 172,
+            "y": 632,
+            "len": 170,
+            "thick": 1
+          },
+          {
+            "x0": 655,
+            "x1": 844,
+            "y": 774,
+            "len": 189,
+            "thick": 3
+          },
+          {
+            "x0": 327,
+            "x1": 580,
+            "y": 779,
+            "len": 253,
+            "thick": 2
+          },
+          {
+            "x0": 640,
+            "x1": 879,
+            "y": 784,
+            "len": 239,
+            "thick": 5
+          },
+          {
+            "x0": 174,
+            "x1": 326,
+            "y": 787,
+            "len": 152,
+            "thick": 1
+          },
+          {
+            "x0": 253,
+            "x1": 580,
+            "y": 791,
+            "len": 327,
+            "thick": 2
+          },
+          {
+            "x0": 274,
+            "x1": 580,
+            "y": 801,
+            "len": 306,
+            "thick": 16
+          },
+          {
+            "x0": 593,
+            "x1": 909,
+            "y": 802,
+            "len": 316,
+            "thick": 20
+          },
+          {
+            "x0": 36,
+            "x1": 254,
+            "y": 795,
+            "len": 218,
+            "thick": 1
+          },
+          {
+            "x0": 65,
+            "x1": 272,
+            "y": 799,
+            "len": 207,
+            "thick": 1
+          },
+          {
+            "x0": 2,
+            "x1": 299,
+            "y": 804,
+            "len": 297,
+            "thick": 7
+          },
+          {
+            "x0": 36,
+            "x1": 317,
+            "y": 810,
+            "len": 281,
+            "thick": 3
+          },
+          {
+            "x0": 2,
+            "x1": 580,
+            "y": 818,
+            "len": 578,
+            "thick": 15
+          },
+          {
+            "x0": 101,
+            "x1": 321,
+            "y": 814,
+            "len": 220,
+            "thick": 3
+          },
+          {
+            "x0": 3,
+            "x1": 352,
+            "y": 828,
+            "len": 349,
+            "thick": 6
+          },
+          {
+            "x0": 350,
+            "x1": 580,
+            "y": 832,
+            "len": 230,
+            "thick": 11
+          },
+          {
+            "x0": 790,
+            "x1": 956,
+            "y": 829,
+            "len": 166,
+            "thick": 1
+          },
+          {
+            "x0": 2,
+            "x1": 580,
+            "y": 838,
+            "len": 578,
+            "thick": 11
+          },
+          {
+            "x0": 787,
+            "x1": 980,
+            "y": 836,
+            "len": 193,
+            "thick": 7
+          },
+          {
+            "x0": 861,
+            "x1": 1012,
+            "y": 863,
+            "len": 151,
+            "thick": 1
+          },
+          {
+            "x0": 2,
+            "x1": 343,
+            "y": 925,
+            "len": 341,
+            "thick": 3
+          },
+          {
+            "x0": 2,
+            "x1": 580,
+            "y": 940,
+            "len": 578,
+            "thick": 32
+          },
+          {
+            "x0": 918,
+            "x1": 1067,
+            "y": 933,
+            "len": 149,
+            "thick": 1
+          },
+          {
+            "x0": 919,
+            "x1": 1068,
+            "y": 935,
+            "len": 149,
+            "thick": 1
+          },
+          {
+            "x0": 2,
+            "x1": 153,
+            "y": 1018,
+            "len": 151,
+            "thick": 2
+          },
+          {
+            "x0": 2,
+            "x1": 580,
+            "y": 1030,
+            "len": 578,
+            "thick": 18
+          },
+          {
+            "x0": 526,
+            "x1": 732,
+            "y": 1497,
+            "len": 206,
+            "thick": 2
+          },
+          {
+            "x0": 740,
+            "x1": 942,
+            "y": 1497,
+            "len": 202,
+            "thick": 2
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 84,
+            "y1": 337,
+            "x": 340,
+            "len": 253,
+            "thick": 2
+          },
+          {
+            "y0": 474,
+            "y1": 691,
+            "x": 1012,
+            "len": 217,
+            "thick": 2
+          },
+          {
+            "y0": 474,
+            "y1": 697,
+            "x": 1027,
+            "len": 223,
+            "thick": 5
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 11,
+            "len": 563,
+            "thick": 16
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 28,
+            "len": 563,
+            "thick": 17
+          },
+          {
+            "y0": 477,
+            "y1": 990,
+            "x": 41,
+            "len": 513,
+            "thick": 7
+          },
+          {
+            "y0": 477,
+            "y1": 777,
+            "x": 47,
+            "len": 300,
+            "thick": 2
+          },
+          {
+            "y0": 477,
+            "y1": 737,
+            "x": 51,
+            "len": 260,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 57,
+            "len": 563,
+            "thick": 11
+          },
+          {
+            "y0": 477,
+            "y1": 869,
+            "x": 67,
+            "len": 392,
+            "thick": 3
+          },
+          {
+            "y0": 477,
+            "y1": 793,
+            "x": 81,
+            "len": 316,
+            "thick": 2
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 91,
+            "len": 563,
+            "thick": 15
+          },
+          {
+            "y0": 477,
+            "y1": 788,
+            "x": 103,
+            "len": 311,
+            "thick": 7
+          },
+          {
+            "y0": 477,
+            "y1": 788,
+            "x": 108,
+            "len": 311,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 787,
+            "x": 114,
+            "len": 310,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 120,
+            "len": 563,
+            "thick": 6
+          },
+          {
+            "y0": 477,
+            "y1": 705,
+            "x": 124,
+            "len": 228,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 782,
+            "x": 139,
+            "len": 305,
+            "thick": 4
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 142,
+            "len": 563,
+            "thick": 6
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 149,
+            "len": 563,
+            "thick": 6
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 163,
+            "len": 563,
+            "thick": 13
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 180,
+            "len": 563,
+            "thick": 14
+          },
+          {
+            "y0": 477,
+            "y1": 781,
+            "x": 189,
+            "len": 304,
+            "thick": 2
+          },
+          {
+            "y0": 477,
+            "y1": 711,
+            "x": 197,
+            "len": 234,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 782,
+            "x": 207,
+            "len": 305,
+            "thick": 8
+          },
+          {
+            "y0": 477,
+            "y1": 777,
+            "x": 219,
+            "len": 300,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 777,
+            "x": 225,
+            "len": 300,
+            "thick": 8
+          },
+          {
+            "y0": 477,
+            "y1": 791,
+            "x": 231,
+            "len": 314,
+            "thick": 2
+          },
+          {
+            "y0": 477,
+            "y1": 786,
+            "x": 235,
+            "len": 309,
+            "thick": 5
+          },
+          {
+            "y0": 477,
+            "y1": 779,
+            "x": 241,
+            "len": 302,
+            "thick": 4
+          },
+          {
+            "y0": 477,
+            "y1": 792,
+            "x": 249,
+            "len": 315,
+            "thick": 5
+          },
+          {
+            "y0": 477,
+            "y1": 795,
+            "x": 255,
+            "len": 318,
+            "thick": 5
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 260,
+            "len": 563,
+            "thick": 12
+          },
+          {
+            "y0": 477,
+            "y1": 823,
+            "x": 269,
+            "len": 346,
+            "thick": 5
+          },
+          {
+            "y0": 477,
+            "y1": 767,
+            "x": 283,
+            "len": 290,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 713,
+            "x": 295,
+            "len": 236,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 713,
+            "x": 297,
+            "len": 236,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 807,
+            "x": 303,
+            "len": 330,
+            "thick": 3
+          },
+          {
+            "y0": 477,
+            "y1": 734,
+            "x": 320,
+            "len": 257,
+            "thick": 2
+          },
+          {
+            "y0": 477,
+            "y1": 682,
+            "x": 329,
+            "len": 205,
+            "thick": 2
+          },
+          {
+            "y0": 477,
+            "y1": 681,
+            "x": 331,
+            "len": 204,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 682,
+            "x": 333,
+            "len": 205,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 735,
+            "x": 340,
+            "len": 258,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 346,
+            "len": 563,
+            "thick": 6
+          },
+          {
+            "y0": 477,
+            "y1": 830,
+            "x": 354,
+            "len": 353,
+            "thick": 2
+          },
+          {
+            "y0": 477,
+            "y1": 796,
+            "x": 357,
+            "len": 319,
+            "thick": 3
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 364,
+            "len": 563,
+            "thick": 8
+          },
+          {
+            "y0": 477,
+            "y1": 749,
+            "x": 379,
+            "len": 272,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 388,
+            "len": 563,
+            "thick": 21
+          },
+          {
+            "y0": 477,
+            "y1": 771,
+            "x": 397,
+            "len": 294,
+            "thick": 1
+          },
+          {
+            "y0": 477,
+            "y1": 1040,
+            "x": 402,
+            "len": 563,
+            "thick": 4
+          },
+          {
+            "y0": 488,
+            "y1": 980,
+            "x": 193,
+            "len": 492,
+            "thick": 2
+          },
+          {
+            "y0": 521,
+            "y1": 784,
+            "x": 127,
+            "len": 263,
+            "thick": 1
+          },
+          {
+            "y0": 520,
+            "y1": 1040,
+            "x": 133,
+            "len": 520,
+            "thick": 3
+          },
+          {
+            "y0": 559,
+            "y1": 819,
+            "x": 315,
+            "len": 260,
+            "thick": 1
+          },
+          {
+            "y0": 578,
+            "y1": 801,
+            "x": 289,
+            "len": 223,
+            "thick": 2
+          },
+          {
+            "y0": 589,
+            "y1": 798,
+            "x": 274,
+            "len": 209,
+            "thick": 2
+          },
+          {
+            "y0": 598,
+            "y1": 824,
+            "x": 200,
+            "len": 226,
+            "thick": 1
+          },
+          {
+            "y0": 600,
+            "y1": 991,
+            "x": 292,
+            "len": 391,
+            "thick": 3
+          },
+          {
+            "y0": 619,
+            "y1": 828,
+            "x": 349,
+            "len": 209,
+            "thick": 1
+          },
+          {
+            "y0": 651,
+            "y1": 918,
+            "x": 371,
+            "len": 267,
+            "thick": 2
+          },
+          {
+            "y0": 705,
+            "y1": 1040,
+            "x": 152,
+            "len": 335,
+            "thick": 1
+          },
+          {
+            "y0": 719,
+            "y1": 991,
+            "x": 298,
+            "len": 272,
+            "thick": 1
+          },
+          {
+            "y0": 778,
+            "y1": 1040,
+            "x": 47,
+            "len": 262,
+            "thick": 3
+          },
+          {
+            "y0": 779,
+            "y1": 985,
+            "x": 50,
+            "len": 206,
+            "thick": 1
+          },
+          {
+            "y0": 781,
+            "y1": 1039,
+            "x": 287,
+            "len": 258,
+            "thick": 2
+          },
+          {
+            "y0": 782,
+            "y1": 1013,
+            "x": 156,
+            "len": 231,
+            "thick": 2
+          },
+          {
+            "y0": 784,
+            "y1": 1040,
+            "x": 136,
+            "len": 256,
+            "thick": 1
+          },
+          {
+            "y0": 784,
+            "y1": 1017,
+            "x": 207,
+            "len": 233,
+            "thick": 1
+          },
+          {
+            "y0": 784,
+            "y1": 1040,
+            "x": 212,
+            "len": 256,
+            "thick": 7
+          },
+          {
+            "y0": 785,
+            "y1": 1040,
+            "x": 331,
+            "len": 255,
+            "thick": 3
+          },
+          {
+            "y0": 787,
+            "y1": 1040,
+            "x": 416,
+            "len": 253,
+            "thick": 2
+          },
+          {
+            "y0": 790,
+            "y1": 1040,
+            "x": 311,
+            "len": 250,
+            "thick": 1
+          },
+          {
+            "y0": 791,
+            "y1": 1040,
+            "x": 352,
+            "len": 249,
+            "thick": 3
+          },
+          {
+            "y0": 792,
+            "y1": 1040,
+            "x": 222,
+            "len": 248,
+            "thick": 6
+          },
+          {
+            "y0": 793,
+            "y1": 1039,
+            "x": 227,
+            "len": 246,
+            "thick": 2
+          },
+          {
+            "y0": 794,
+            "y1": 1040,
+            "x": 39,
+            "len": 246,
+            "thick": 2
+          },
+          {
+            "y0": 795,
+            "y1": 1040,
+            "x": 241,
+            "len": 245,
+            "thick": 1
+          },
+          {
+            "y0": 796,
+            "y1": 1020,
+            "x": 79,
+            "len": 224,
+            "thick": 1
+          },
+          {
+            "y0": 796,
+            "y1": 1017,
+            "x": 247,
+            "len": 221,
+            "thick": 3
+          },
+          {
+            "y0": 796,
+            "y1": 1019,
+            "x": 250,
+            "len": 223,
+            "thick": 1
+          },
+          {
+            "y0": 799,
+            "y1": 1040,
+            "x": 281,
+            "len": 241,
+            "thick": 4
+          },
+          {
+            "y0": 800,
+            "y1": 1017,
+            "x": 170,
+            "len": 217,
+            "thick": 1
+          },
+          {
+            "y0": 800,
+            "y1": 1040,
+            "x": 235,
+            "len": 240,
+            "thick": 2
+          },
+          {
+            "y0": 800,
+            "y1": 1040,
+            "x": 374,
+            "len": 240,
+            "thick": 1
+          },
+          {
+            "y0": 810,
+            "y1": 1021,
+            "x": 300,
+            "len": 211,
+            "thick": 1
+          },
+          {
+            "y0": 810,
+            "y1": 1017,
+            "x": 308,
+            "len": 207,
+            "thick": 3
+          },
+          {
+            "y0": 812,
+            "y1": 1040,
+            "x": 267,
+            "len": 228,
+            "thick": 1
+          },
+          {
+            "y0": 816,
+            "y1": 1040,
+            "x": 313,
+            "len": 224,
+            "thick": 1
+          },
+          {
+            "y0": 818,
+            "y1": 1040,
+            "x": 102,
+            "len": 222,
+            "thick": 1
+          },
+          {
+            "y0": 819,
+            "y1": 1040,
+            "x": 323,
+            "len": 221,
+            "thick": 1
+          },
+          {
+            "y0": 822,
+            "y1": 1040,
+            "x": 168,
+            "len": 218,
+            "thick": 2
+          },
+          {
+            "y0": 828,
+            "y1": 1040,
+            "x": 341,
+            "len": 212,
+            "thick": 3
+          },
+          {
+            "y0": 1212,
+            "y1": 1503,
+            "x": 531,
+            "len": 291,
+            "thick": 2
+          },
+          {
+            "y0": 1221,
+            "y1": 1499,
+            "x": 314,
+            "len": 278,
+            "thick": 2
+          },
+          {
+            "y0": 1227,
+            "y1": 1506,
+            "x": 142,
+            "len": 279,
+            "thick": 2
+          },
+          {
+            "y0": 1226,
+            "y1": 1506,
+            "x": 163,
+            "len": 280,
+            "thick": 2
+          },
+          {
+            "y0": 1226,
+            "y1": 1513,
+            "x": 1048,
+            "len": 287,
+            "thick": 2
+          },
+          {
+            "y0": 1228,
+            "y1": 1506,
+            "x": 95,
+            "len": 278,
+            "thick": 2
+          }
+        ],
+        "available": true,
+        "frame_count": 14
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            11,
+            632,
+            180,
+            1018
+          ],
+          "kind": "closed_frame"
+        },
+        {
+          "rect": [
+            231,
+            477,
+            580,
+            900
+          ],
+          "kind": "axes_L"
+        },
+        {
+          "rect": [
+            11,
+            477,
+            299,
+            1001
+          ],
+          "kind": "axes_L"
+        }
+      ],
+      "horizontal_gutters": [
+        [
+          390,
+          432
+        ],
+        [
+          1039,
+          1083
+        ],
+        [
+          1180,
+          1197
+        ]
+      ],
+      "vertical_gutters": [],
+      "cell_count": 3,
+      "letters": [
+        {
+          "text": "A",
+          "rect": [
+            5.0,
+            10.0,
+            30.0,
+            43.0
+          ],
+          "conf": 0.998
+        },
+        {
+          "text": "B",
+          "rect": [
+            595.0,
+            2.0,
+            620.0,
+            31.0
+          ],
+          "conf": 1.0
+        },
+        {
+          "text": "C",
+          "rect": [
+            3.0,
+            436.0,
+            33.0,
+            470.0
+          ],
+          "conf": 0.821
+        },
+        {
+          "text": "E",
+          "rect": [
+            6.0,
+            1081.0,
+            30.0,
+            1115.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "F",
+          "rect": [
+            233.0,
+            1082.0,
+            257.0,
+            1113.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "H",
+          "rect": [
+            956.0,
+            1081.0,
+            984.0,
+            1115.0
+          ],
+          "conf": 0.998
+        }
+      ],
+      "shared_regions": [
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            390,
+            432
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            1039,
+            1083
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            1180,
+            1197
+          ]
+        }
+      ],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\432002v5_fig1.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\432002v5_fig1_overlay.png",
+    "sub_images": [
+      {
+        "name": "B",
+        "rect": [
+          183.0,
+          477.0,
+          590.0,
+          1039.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            231,
+            477,
+            580,
+            900
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\432002v5_fig1_B.png"
+      },
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          477.0,
+          307.0,
+          1039.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            11,
+            477,
+            299,
+            1001
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\432002v5_fig1_A.png"
+      },
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          632.0,
+          185.0,
+          1039.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            11,
+            632,
+            180,
+            1018
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\432002v5_fig1_A.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 2 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\486602v4_fig5.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1600.0,
+      1524.0
+    ],
+    "candidates": [
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          84.0,
+          740.0,
+          649.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            65,
+            84,
+            721,
+            602
+          ]
+        }
+      },
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          757.0,
+          740.0,
+          1302.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            65,
+            757,
+            721,
+            1254
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        2,
+        1,
+        1598,
+        1522
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 66,
+            "x1": 723,
+            "y": 84,
+            "len": 657,
+            "thick": 1
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 84,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1269,
+            "x1": 1598,
+            "y": 84,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1265,
+            "x1": 1599,
+            "y": 92,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 806,
+            "x1": 1140,
+            "y": 160,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 168,
+            "len": 329,
+            "thick": 2
+          },
+          {
+            "x0": 1269,
+            "x1": 1599,
+            "y": 168,
+            "len": 330,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 290,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1269,
+            "x1": 1598,
+            "y": 290,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 806,
+            "x1": 1140,
+            "y": 357,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 1265,
+            "x1": 1599,
+            "y": 366,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 374,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1269,
+            "x1": 1599,
+            "y": 374,
+            "len": 330,
+            "thick": 1
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 518,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1269,
+            "x1": 1598,
+            "y": 518,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 806,
+            "x1": 1140,
+            "y": 594,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 66,
+            "x1": 723,
+            "y": 602,
+            "len": 657,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 602,
+            "len": 329,
+            "thick": 2
+          },
+          {
+            "x0": 1269,
+            "x1": 1599,
+            "y": 602,
+            "len": 330,
+            "thick": 2
+          },
+          {
+            "x0": 66,
+            "x1": 723,
+            "y": 757,
+            "len": 657,
+            "thick": 1
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 757,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1269,
+            "x1": 1598,
+            "y": 757,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1265,
+            "x1": 1599,
+            "y": 765,
+            "len": 334,
+            "thick": 3
+          },
+          {
+            "x0": 806,
+            "x1": 1140,
+            "y": 832,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 840,
+            "len": 329,
+            "thick": 2
+          },
+          {
+            "x0": 1269,
+            "x1": 1599,
+            "y": 840,
+            "len": 330,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 964,
+            "len": 329,
+            "thick": 2
+          },
+          {
+            "x0": 1269,
+            "x1": 1599,
+            "y": 964,
+            "len": 330,
+            "thick": 2
+          },
+          {
+            "x0": 806,
+            "x1": 1140,
+            "y": 975,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 1265,
+            "x1": 1599,
+            "y": 1039,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 1047,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1269,
+            "x1": 1599,
+            "y": 1047,
+            "len": 330,
+            "thick": 1
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 1170,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1269,
+            "x1": 1598,
+            "y": 1170,
+            "len": 329,
+            "thick": 1
+          },
+          {
+            "x0": 1265,
+            "x1": 1598,
+            "y": 1178,
+            "len": 333,
+            "thick": 2
+          },
+          {
+            "x0": 806,
+            "x1": 1140,
+            "y": 1187,
+            "len": 334,
+            "thick": 3
+          },
+          {
+            "x0": 66,
+            "x1": 723,
+            "y": 1254,
+            "len": 657,
+            "thick": 2
+          },
+          {
+            "x0": 811,
+            "x1": 1140,
+            "y": 1254,
+            "len": 329,
+            "thick": 2
+          },
+          {
+            "x0": 1265,
+            "x1": 1599,
+            "y": 1254,
+            "len": 334,
+            "thick": 2
+          },
+          {
+            "x0": 151,
+            "x1": 460,
+            "y": 1416,
+            "len": 309,
+            "thick": 20
+          },
+          {
+            "x0": 1218,
+            "x1": 1487,
+            "y": 1416,
+            "len": 269,
+            "thick": 20
+          },
+          {
+            "x0": 151,
+            "x1": 446,
+            "y": 1439,
+            "len": 295,
+            "thick": 21
+          },
+          {
+            "x0": 151,
+            "x1": 386,
+            "y": 1463,
+            "len": 235,
+            "thick": 22
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 85,
+            "y1": 604,
+            "x": 65,
+            "len": 519,
+            "thick": 1
+          },
+          {
+            "y0": 85,
+            "y1": 604,
+            "x": 721,
+            "len": 519,
+            "thick": 2
+          },
+          {
+            "y0": 758,
+            "y1": 1256,
+            "x": 65,
+            "len": 498,
+            "thick": 1
+          },
+          {
+            "y0": 758,
+            "y1": 1256,
+            "x": 721,
+            "len": 498,
+            "thick": 2
+          }
+        ],
+        "available": true,
+        "frame_count": 4
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            65,
+            84,
+            721,
+            602
+          ],
+          "kind": "closed_frame"
+        },
+        {
+          "rect": [
+            65,
+            757,
+            721,
+            1254
+          ],
+          "kind": "closed_frame"
+        }
+      ],
+      "horizontal_gutters": [
+        [
+          649,
+          673
+        ],
+        [
+          1302,
+          1329
+        ]
+      ],
+      "vertical_gutters": [],
+      "cell_count": 3,
+      "letters": [
+        {
+          "text": "A",
+          "rect": [
+            4.0,
+            3.0,
+            17.0,
+            18.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "B",
+          "rect": [
+            737.0,
+            0.0,
+            757.0,
+            21.0
+          ],
+          "conf": 1.0
+        },
+        {
+          "text": "D",
+          "rect": [
+            2.0,
+            673.0,
+            18.0,
+            693.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "E",
+          "rect": [
+            738.0,
+            670.0,
+            758.0,
+            697.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "F",
+          "rect": [
+            0.0,
+            1328.0,
+            16.0,
+            1348.0
+          ],
+          "conf": 1.0
+        }
+      ],
+      "shared_regions": [
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            649,
+            673
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            1302,
+            1329
+          ]
+        }
+      ],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\486602v4_fig5.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\486602v4_fig5_overlay.png",
+    "sub_images": [
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          84.0,
+          740.0,
+          649.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            65,
+            84,
+            721,
+            602
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\486602v4_fig5_A.png"
+      },
+      {
+        "name": "A",
+        "rect": [
+          0.0,
+          757.0,
+          740.0,
+          1302.0
+        ],
+        "letter": "A",
+        "has_axes": false,
+        "evidence": {
+          "source": "closed_frame+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            65,
+            757,
+            721,
+            1254
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\486602v4_fig5_A.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 2 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\514622v4_fig2.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1128.0,
+      1600.0
+    ],
+    "candidates": [
+      {
+        "name": "P1",
+        "rect": [
+          24.0,
+          51.0,
+          592.0,
+          921.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            92,
+            51,
+            578,
+            504
+          ]
+        }
+      },
+      {
+        "name": "P2",
+        "rect": [
+          27.0,
+          542.0,
+          619.0,
+          921.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            97,
+            542,
+            604,
+            921
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        1,
+        1,
+        1126,
+        1598
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 83,
+            "x1": 578,
+            "y": 384,
+            "len": 495,
+            "thick": 3
+          },
+          {
+            "x0": 971,
+            "x1": 1117,
+            "y": 689,
+            "len": 146,
+            "thick": 2
+          },
+          {
+            "x0": 973,
+            "x1": 1120,
+            "y": 840,
+            "len": 147,
+            "thick": 2
+          },
+          {
+            "x0": 88,
+            "x1": 604,
+            "y": 888,
+            "len": 516,
+            "thick": 2
+          },
+          {
+            "x0": 857,
+            "x1": 1011,
+            "y": 1105,
+            "len": 154,
+            "thick": 1
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1354,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1386,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1391,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1423,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1444,
+            "len": 190,
+            "thick": 34
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1466,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 682,
+            "x1": 867,
+            "y": 1482,
+            "len": 185,
+            "thick": 1
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1486,
+            "len": 190,
+            "thick": 5
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1504,
+            "len": 190,
+            "thick": 3
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1510,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1547,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1550,
+            "len": 190,
+            "thick": 2
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1562,
+            "len": 190,
+            "thick": 4
+          },
+          {
+            "x0": 677,
+            "x1": 867,
+            "y": 1573,
+            "len": 190,
+            "thick": 3
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 51,
+            "y1": 395,
+            "x": 92,
+            "len": 344,
+            "thick": 2
+          },
+          {
+            "y0": 542,
+            "y1": 898,
+            "x": 97,
+            "len": 356,
+            "thick": 1
+          }
+        ],
+        "available": true,
+        "frame_count": 0
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            92,
+            51,
+            578,
+            504
+          ],
+          "kind": "axes_L"
+        },
+        {
+          "rect": [
+            97,
+            542,
+            604,
+            921
+          ],
+          "kind": "axes_L"
+        }
+      ],
+      "horizontal_gutters": [
+        [
+          921,
+          940
+        ],
+        [
+          1292,
+          1311
+        ]
+      ],
+      "vertical_gutters": [],
+      "cell_count": 3,
+      "letters": [],
+      "shared_regions": [
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            921,
+            940
+          ]
+        },
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            1292,
+            1311
+          ]
+        }
+      ],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\514622v4_fig2.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\514622v4_fig2_overlay.png",
+    "sub_images": [
+      {
+        "name": "P1",
+        "rect": [
+          24.0,
+          51.0,
+          592.0,
+          921.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            92,
+            51,
+            578,
+            504
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\514622v4_fig2_P1.png"
+      },
+      {
+        "name": "P2",
+        "rect": [
+          27.0,
+          542.0,
+          619.0,
+          921.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            97,
+            542,
+            604,
+            921
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\514622v4_fig2_P2.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 2 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\533581v4_fig2.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1216.0,
+      1600.0
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "rect": [
+          323.0,
+          42.0,
+          633.0,
+          1205.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            360,
+            42,
+            626,
+            399
+          ]
+        }
+      },
+      {
+        "name": "P2",
+        "rect": [
+          676.0,
+          823.0,
+          1149.0,
+          1205.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            732,
+            823,
+            1137,
+            1205
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        5,
+        2,
+        1214,
+        1598
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 356,
+            "x1": 626,
+            "y": 305,
+            "len": 270,
+            "thick": 2
+          },
+          {
+            "x0": 68,
+            "x1": 234,
+            "y": 335,
+            "len": 166,
+            "thick": 2
+          },
+          {
+            "x0": 758,
+            "x1": 916,
+            "y": 396,
+            "len": 158,
+            "thick": 2
+          },
+          {
+            "x0": 1020,
+            "x1": 1179,
+            "y": 396,
+            "len": 159,
+            "thick": 1
+          },
+          {
+            "x0": 222,
+            "x1": 417,
+            "y": 571,
+            "len": 195,
+            "thick": 3
+          },
+          {
+            "x0": 108,
+            "x1": 553,
+            "y": 592,
+            "len": 445,
+            "thick": 9
+          },
+          {
+            "x0": 1020,
+            "x1": 1180,
+            "y": 728,
+            "len": 160,
+            "thick": 2
+          },
+          {
+            "x0": 758,
+            "x1": 916,
+            "y": 729,
+            "len": 158,
+            "thick": 2
+          },
+          {
+            "x0": 733,
+            "x1": 1137,
+            "y": 1164,
+            "len": 404,
+            "thick": 1
+          },
+          {
+            "x0": 55,
+            "x1": 322,
+            "y": 1391,
+            "len": 267,
+            "thick": 3
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 37,
+            "y1": 337,
+            "x": 68,
+            "len": 300,
+            "thick": 2
+          },
+          {
+            "y0": 42,
+            "y1": 312,
+            "x": 360,
+            "len": 270,
+            "thick": 1
+          },
+          {
+            "y0": 109,
+            "y1": 398,
+            "x": 1020,
+            "len": 289,
+            "thick": 2
+          },
+          {
+            "y0": 112,
+            "y1": 398,
+            "x": 758,
+            "len": 286,
+            "thick": 2
+          },
+          {
+            "y0": 442,
+            "y1": 730,
+            "x": 1020,
+            "len": 288,
+            "thick": 2
+          },
+          {
+            "y0": 445,
+            "y1": 731,
+            "x": 758,
+            "len": 286,
+            "thick": 2
+          },
+          {
+            "y0": 823,
+            "y1": 1166,
+            "x": 732,
+            "len": 343,
+            "thick": 1
+          }
+        ],
+        "available": true,
+        "frame_count": 0
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            360,
+            42,
+            626,
+            399
+          ],
+          "kind": "axes_L"
+        },
+        {
+          "rect": [
+            732,
+            823,
+            1137,
+            1205
+          ],
+          "kind": "axes_L"
+        }
+      ],
+      "horizontal_gutters": [
+        [
+          1205,
+          1231
+        ]
+      ],
+      "vertical_gutters": [],
+      "cell_count": 2,
+      "letters": [
+        {
+          "text": "A",
+          "rect": [
+            3.0,
+            11.0,
+            24.0,
+            34.0
+          ],
+          "conf": 0.999
+        },
+        {
+          "text": "B",
+          "rect": [
+            275.0,
+            8.0,
+            295.0,
+            33.0
+          ],
+          "conf": 1.0
+        },
+        {
+          "text": "E",
+          "rect": [
+            3.0,
+            1183.0,
+            24.0,
+            1209.0
+          ],
+          "conf": 0.998
+        }
+      ],
+      "shared_regions": [
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            1205,
+            1231
+          ]
+        }
+      ],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\533581v4_fig2.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\533581v4_fig2_overlay.png",
+    "sub_images": [
+      {
+        "name": "B",
+        "rect": [
+          323.0,
+          42.0,
+          633.0,
+          1205.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            360,
+            42,
+            626,
+            399
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\533581v4_fig2_B.png"
+      },
+      {
+        "name": "P2",
+        "rect": [
+          676.0,
+          823.0,
+          1149.0,
+          1205.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            732,
+            823,
+            1137,
+            1205
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\533581v4_fig2_P2.png"
+      }
+    ]
+  },
+  {
+    "status": "review_required",
+    "reason": "长线证据给出 2 个绘图区，但标签未完整可靠覆盖或存在共享图例/留白带，保留整图待复核。",
+    "source": "数据集\\figures\\538578v4_fig1.png",
+    "parent_rect": [
+      0.0,
+      0.0,
+      1600.0,
+      1157.0
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "rect": [
+          572.0,
+          115.0,
+          1110.0,
+          580.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            636,
+            115,
+            1097,
+            570
+          ]
+        }
+      },
+      {
+        "name": "P2",
+        "rect": [
+          1181.0,
+          34.0,
+          1594.0,
+          580.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            1230,
+            34,
+            1584,
+            456
+          ]
+        }
+      }
+    ],
+    "evidence": {
+      "parent_ink_bbox": [
+        2,
+        1,
+        1598,
+        1154
+      ],
+      "long_lines": {
+        "horizontal": [
+          {
+            "x0": 1219,
+            "x1": 1584,
+            "y": 346,
+            "len": 365,
+            "thick": 3
+          },
+          {
+            "x0": 799,
+            "x1": 1004,
+            "y": 379,
+            "len": 205,
+            "thick": 1
+          },
+          {
+            "x0": 807,
+            "x1": 1009,
+            "y": 381,
+            "len": 202,
+            "thick": 1
+          },
+          {
+            "x0": 815,
+            "x1": 1034,
+            "y": 393,
+            "len": 219,
+            "thick": 2
+          },
+          {
+            "x0": 801,
+            "x1": 1014,
+            "y": 404,
+            "len": 213,
+            "thick": 6
+          },
+          {
+            "x0": 815,
+            "x1": 1015,
+            "y": 413,
+            "len": 200,
+            "thick": 2
+          },
+          {
+            "x0": 636,
+            "x1": 1097,
+            "y": 452,
+            "len": 461,
+            "thick": 3
+          },
+          {
+            "x0": 1156,
+            "x1": 1489,
+            "y": 970,
+            "len": 333,
+            "thick": 4
+          },
+          {
+            "x0": 146,
+            "x1": 478,
+            "y": 972,
+            "len": 332,
+            "thick": 4
+          },
+          {
+            "x0": 634,
+            "x1": 973,
+            "y": 975,
+            "len": 339,
+            "thick": 4
+          }
+        ],
+        "vertical": [
+          {
+            "y0": 34,
+            "y1": 349,
+            "x": 1230,
+            "len": 315,
+            "thick": 3
+          },
+          {
+            "y0": 115,
+            "y1": 455,
+            "x": 636,
+            "len": 340,
+            "thick": 2
+          },
+          {
+            "y0": 120,
+            "y1": 464,
+            "x": 205,
+            "len": 344,
+            "thick": 3
+          },
+          {
+            "y0": 134,
+            "y1": 361,
+            "x": 1545,
+            "len": 227,
+            "thick": 38
+          },
+          {
+            "y0": 139,
+            "y1": 361,
+            "x": 1267,
+            "len": 222,
+            "thick": 37
+          },
+          {
+            "y0": 139,
+            "y1": 361,
+            "x": 1434,
+            "len": 222,
+            "thick": 38
+          },
+          {
+            "y0": 177,
+            "y1": 361,
+            "x": 1490,
+            "len": 184,
+            "thick": 38
+          },
+          {
+            "y0": 655,
+            "y1": 975,
+            "x": 161,
+            "len": 320,
+            "thick": 5
+          },
+          {
+            "y0": 655,
+            "y1": 973,
+            "x": 1165,
+            "len": 318,
+            "thick": 4
+          },
+          {
+            "y0": 658,
+            "y1": 978,
+            "x": 646,
+            "len": 320,
+            "thick": 6
+          },
+          {
+            "y0": 669,
+            "y1": 987,
+            "x": 731,
+            "len": 318,
+            "thick": 35
+          },
+          {
+            "y0": 761,
+            "y1": 985,
+            "x": 1199,
+            "len": 224,
+            "thick": 34
+          },
+          {
+            "y0": 762,
+            "y1": 985,
+            "x": 195,
+            "len": 223,
+            "thick": 34
+          },
+          {
+            "y0": 762,
+            "y1": 985,
+            "x": 1250,
+            "len": 223,
+            "thick": 34
+          },
+          {
+            "y0": 765,
+            "y1": 987,
+            "x": 680,
+            "len": 222,
+            "thick": 34
+          },
+          {
+            "y0": 783,
+            "y1": 985,
+            "x": 246,
+            "len": 202,
+            "thick": 34
+          }
+        ],
+        "available": true,
+        "frame_count": 0
+      },
+      "structural_regions": [
+        {
+          "rect": [
+            1230,
+            34,
+            1584,
+            456
+          ],
+          "kind": "axes_L"
+        },
+        {
+          "rect": [
+            636,
+            115,
+            1097,
+            570
+          ],
+          "kind": "axes_L"
+        }
+      ],
+      "horizontal_gutters": [
+        [
+          580,
+          609
+        ]
+      ],
+      "vertical_gutters": [],
+      "cell_count": 2,
+      "letters": [
+        {
+          "text": "B",
+          "rect": [
+            579.0,
+            26.0,
+            603.0,
+            58.0
+          ],
+          "conf": 0.998
+        },
+        {
+          "text": "A",
+          "rect": [
+            1.0,
+            27.0,
+            26.0,
+            60.0
+          ],
+          "conf": 1.0
+        },
+        {
+          "text": "F",
+          "rect": [
+            1061.0,
+            27.0,
+            1085.0,
+            58.0
+          ],
+          "conf": 0.984
+        },
+        {
+          "text": "D",
+          "rect": [
+            522.0,
+            604.0,
+            550.0,
+            640.0
+          ],
+          "conf": 1.0
+        },
+        {
+          "text": "C",
+          "rect": [
+            39.0,
+            615.0,
+            62.0,
+            637.0
+          ],
+          "conf": 0.883
+        },
+        {
+          "text": "E",
+          "rect": [
+            1051.0,
+            609.0,
+            1076.0,
+            638.0
+          ],
+          "conf": 0.999
+        }
+      ],
+      "shared_regions": [
+        {
+          "kind": "shared_legend_or_band",
+          "y_gap": [
+            580,
+            609
+          ]
+        }
+      ],
+      "segmentation": "structural-axes",
+      "guard": "structural_labels_incomplete"
+    },
+    "original_image": "test\\子图切分验收\\新实现\\538578v4_fig1.png",
+    "overlay_image": "test\\子图切分验收\\新实现\\538578v4_fig1_overlay.png",
+    "sub_images": [
+      {
+        "name": "B",
+        "rect": [
+          572.0,
+          115.0,
+          1110.0,
+          580.0
+        ],
+        "letter": "B",
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L+letter",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            636,
+            115,
+            1097,
+            570
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\538578v4_fig1_B.png"
+      },
+      {
+        "name": "P2",
+        "rect": [
+          1181.0,
+          34.0,
+          1594.0,
+          580.0
+        ],
+        "letter": null,
+        "has_axes": false,
+        "evidence": {
+          "source": "axes_L",
+          "structural": true,
+          "axes_score": 1.0,
+          "bare_axis_rect": [
+            1230,
+            34,
+            1584,
+            456
+          ]
+        },
+        "image": "test\\子图切分验收\\新实现\\538578v4_fig1_P2.png"
+      }
+    ]
+  }
+]

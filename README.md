@@ -14,9 +14,34 @@ python -m venv .venv
 
 浏览器打开 [本地工作台](http://127.0.0.1:8872)。默认只监听本机。需要改端口时可用 `.\start-local.ps1 -Port 8873`。
 
+## 命令行核验图表与源数据（ChartAudit CLI）
+
+`chartaudit` 是准确优先的本地核验命令，输入论文 PDF 和作者发布的 XLSX，默认自动定位图/子图、从图像独立读数、从原表独立复算，逐项报告「一致」「有差异」「待复核」。安装后可用 `chartaudit`，也可直接用 `python -m chartaudit`（项目根目录）：
+
+```powershell
+python -m chartaudit audit "论文/Rudgalvyte-et-al-eLife-103497.pdf" "论文/elife-103497-fig2-data1.xlsx" --out "outputs/check-01" --target "Figure 2B"
+```
+
+可选 `--mapping map.json` 显式指定工作表、列、行范围、单位与聚合方式；显式映射单独统计。`--target "Figure 2B"` 收窄目标子图。每条报告含读图误差区间、图号/子图/页码、单位、源表 sheet/range/aggregate、逐项证据锚点与判定理由；输出 `report.json`、`report.csv`、`summary.json` 以及带框局部图 `evidence/*.png`。歧义不强行配对，内置 profile 仅在输入 PDF 的 SHA-256 完全匹配时作为强证据使用，新 PDF 不会错误套用专属映射。LLM 不决定数值，标准答案与 recipe 永不进入预测输入。
+
+其它命令：
+
+```powershell
+python -m chartaudit inventory --out outputs/cli-inventory          # 全量 1119 样本清单
+python -m chartaudit bench --out outputs/cli-bench-dev --split dev  # 可续跑、答案隔离的批量评测
+python -m chartaudit synth --out outputs/cli-synth --count 2000     # 可复现合成柱图+XLSX/PDF
+python -m chartaudit synth-eval --manifest outputs/cli-synth/manifest.json
+python -m chartaudit controlled --out outputs/cli-controlled --manifest outputs/cli-synth/manifest.json
+python -m chartaudit demo --out outputs/cli-phase1-acceptance       # 通过/差异/待复核三样例
+```
+
+`bench` 按 paper_id（并合并 DOI 与源文件前缀）固定划分 dev/heldout，gold 仅由评分器读取；raw chart digitization 与 end-to-end mapping/verification 分开计分，漏读与待复核计入分母，歧义 recipe 单列。评测结果含 `metrics.json`、`scored.json`、`error_cases.json`、`bench_summary.json`。完整进展见 `进展说明.md`。
+
 ## 命令行提取 PDF 图表
 
-`extract_figures.py` 是独立的小工具，用程序从论文 PDF 中定位带图注的整图，并尝试把带 A、B、C 等真实面板标记的复合图切成子图。它不调用 AI，也不接入网页审计流程。程序无法确认图注或子图边界时，会在清单里标成“待复核”，不猜位置。当前版本不提取表格。
+`extract_figures.py` 是独立的小工具，用程序从论文 PDF 中定位带图注的整图，并尝试把带 A、B、C 等真实面板标记的复合图切成子图。它也会查找带“Table 1”或“表 1”图注的 PDF 表格，导出表格区域 PNG 和单元格 CSV。表格识别使用 PDF 里的文字与线条，不调用 AI，也不接入网页审计流程。扫描 PDF 或结构模糊的表格可能无法还原单元格。
+
+子图切分先读取 PDF 文字和矢量标签，再用 OCR 补齐；边界通过递归留白分析定位，因此可以处理单行、单列、网格和不对称排列。整图始终保留。标签缺失、分界不清或裁剪可能不完整时，清单会标记为 `review_required`。可选的视觉 AI 复核默认关闭；只有显式设置 `FIGURE_AI_FALLBACK_ENABLED=1` 并配置 `FIGURE_AI_FALLBACK_PROVIDER=模块名:函数名` 后才会调用。
 
 需要 Python 3.12。首次使用可在项目根目录安装依赖：
 
@@ -36,7 +61,7 @@ python extract_figures.py "论文/Rudgalvyte-et-al-eLife-103497.pdf" --output "o
 python extract_figures.py "论文/我的论文.pdf" -o "outputs/我的论文图表" --zoom 2
 ```
 
-输出目录中每个成功定位的整图有一张 PNG；若能可靠识别子图，会另外生成如 `Figure-2_标题-(A).png` 的子图 PNG。`manifest.json` 记录图号、图注、PDF 页码、整图与子图的页面坐标、像素框、文件名及处理状态。输入 PDF 只读，不会被修改；遇到同名输出文件时会自动加编号，避免覆盖。
+输出目录中每个成功定位的整图有一张 PNG；若能可靠识别子图，会另外生成如 `Figure-2_标题-(A).png` 的子图 PNG。找到有明确图注的表格时，会另外输出表格区域 PNG、CSV 和单元格行列数。`manifest.json` 记录图和表的编号、图注、PDF 页码、页面坐标、文件名及处理状态。输入 PDF 只读，不会被修改；遇到同名输出文件时会自动加编号，避免覆盖。
 
 若已有旧版整图清单（例如 v2）而只想补做子图切分，可使用：
 
@@ -97,3 +122,23 @@ python extracted/serve_viewer.py
 后端验收命令为 `python -m pytest backend/tests -q`，需要安装 pytest。前端在 frontend 目录运行 `npm.cmd run build`。真实样例通过和受控差异两个入口可用来检查 PDF 与 XLSX 的定位。
 
 在本地服务运行后，可安装 Playwright 并执行 `python frontend/tests/pdf_preview_smoke.py`。脚本用真实论文在第 4、6 页之间往返切换，并在缩放和改变窗口大小后检查 PDF 正文画布的像素内容。
+
+## ai的想法
+
+### 子图分割按核对任务触发
+
+子图定位仍然有必要。核对图 2B 的某根柱子时，只要能可靠定位 B 图和目标系列，就可以开始核对。整图用于保留共享图例、坐标轴和跨面板引线，局部裁剪用于读标签、刻度和数据。需要批量导出子图，或要声明整张图的数据都已核对时，才需要逐个确认全部面板。
+
+默认用 PDF 文字、局部 OCR、留白投影和前景轮廓提出候选。候选足够明确时由代码直接定位。OCR 漏读、多个候选重叠或附属内容归属不清时，再让视觉模型结合整图和局部图复核目标区域。模型给出的框要经过坐标、标签和相邻内容检查。若评测发现经常找不到主体框，再考虑用人工标注训练轻量 YOLO 来补充候选。
+
+### 项目主线是逐项核对图和源表
+
+1. **定位图中要核对的项。** 先确定图号、面板、系列、类别和单位。优先用 PDF 文字、OCR 或刻度几何读取图上数值。复杂图可由视觉模型辅助定位。保留读数位置及读图误差范围。
+2. **找到源表并复算。** 用已知映射或视觉模型给出的候选定位文件、工作表、列和筛选条件。由代码读取单元格，执行均值、比例、归一化或单位换算。图上的读数要有独立的图像证据，避免用源表算出的值反推图上读数。
+3. **输出结论与证据。** 数字标签按显示精度核对，像素估读按可解释的误差范围核对。结果分为「一致」「有差异」「待复核」，附上图中位置、源表行列和计算过程。整图结论还要报告已核对项和缺失项，避免把单项通过当成整图通过。
+
+### 用现有数据集分阶段验收
+
+用 `数据集/figures` 和 `数据集/source` 做逐项核对。通过 `数据集/questions.parquet` 的 `figure_file` 和 `source_file` 确定配对。第一阶段用已有 `recipe` 和标准答案检验源表复算，再核对从图上独立读出的目标值。第二阶段把 `recipe` 留作评分依据，让系统自行判断面板、系列和源表行列。加入修改过目标单元格的受控差异样例，验证系统能报出有证据的差异。
+
+评测按论文划分开发集和留出集，分别记录目标定位、读图、图表对应和复算的结果，同时统计自动通过项的正确率与待复核比例。现有数据集以单项数值标注为主。整图分割需要另选样本标注所有面板边界，PDF 整图定位也要用原始 PDF 单独验收。

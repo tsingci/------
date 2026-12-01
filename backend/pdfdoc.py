@@ -423,11 +423,20 @@ def _inside(rect, outer, slack=0.0):
 
 
 _TEXT_BAND_SLACK = 46.0
+_FIGURE_LOOKBACK = 460.0
 
 
-def _figure_region(page, caption_line, cap_rect, artwork_total):
-    """Region of the artwork drawn above its caption."""
-    top_bound = max(0.0, cap_rect[1] - 460.0)
+def _figure_region(page, caption_line, cap_rect, artwork_total, layout=None):
+    """Region of the artwork drawn above its caption.
+
+    The legacy caller (single-column / pure-vector pages) grows the artwork
+    union by a generous text slack so small axis labels stay inside the crop.
+    On a mixed page that slack is dangerous: it can pull the *other* column's
+    prose into a one-column figure.  When a real column layout is known, the
+    growth is clipped to the caption's own column (a genuinely wide figure is
+    still allowed both columns).
+    """
+    top_bound = max(0.0, cap_rect[1] - _FIGURE_LOOKBACK)
     artwork = _artwork(page, cap_rect, top_bound)
     if not artwork:
         return None
@@ -435,16 +444,30 @@ def _figure_region(page, caption_line, cap_rect, artwork_total):
     if not _caption_candidate(page, caption_line, cap_rect, artwork):
         return None
     box = _union(artwork)
+    column = _caption_column(cap_rect, layout) if (layout and layout.two_column) else None
+    wide = column is None or column == "wide"
     for line in page.lines:
         if not (top_bound <= line.rect[1] and line.rect[3] <= cap_rect[1] - 1):
             continue
         cx = (line.rect[0] + line.rect[2]) / 2.0
         cy = (line.rect[1] + line.rect[3]) / 2.0
+        if not wide:
+            # never let a neighbouring column's text widen a column figure
+            if column == "left" and cx > layout.gutter + 2:
+                continue
+            if column == "right" and cx < layout.gutter - 2:
+                continue
         if (box[0] - 90 <= cx <= box[2] + 90
                 and box[1] - 60 <= cy <= box[3] + 60):
             box = _union([box, line.rect])
     box = (max(0.0, box[0] - 4), max(top_bound, box[1] - 4),
            min(page.width, box[2] + 4), min(cap_rect[1] - 1, box[3] + 4))
+    if not wide:
+        # a column figure must stay on its own side of the gutter
+        if column == "left":
+            box = (box[0], box[1], min(box[2], layout.gutter + 2), box[3])
+        else:
+            box = (max(box[0], layout.gutter - 2), box[1], box[2], box[3])
     if box[2] - box[0] < 40 or box[3] - box[1] < 40:
         return None
     return box
@@ -522,13 +545,66 @@ class FigureCandidate:
     xrefs: list            # xrefs of those images
 
 
+#: A line wider than this fraction of the text width is page-wide furniture
+#: (title, abstract, keywords, running head, a wide caption) rather than a
+#: column body line.  Such lines bridge the gutter and must not take part in
+#: the column-coverage histogram: on a first page with a full-width abstract
+#: they would hide the real two-column body layout entirely.
+_WIDE_LINE_FRACTION = 0.72
+#: Fraction of the page height below which the body must show both columns
+#: before a *front-matter fallback* is allowed.  Front matter (title/abstract)
+#: lives in the top band; the actual body columns start below it.
+_BODY_TOP_FRACTION = 0.30
+
+
+def _column_profile(page, body):
+    """Coverage histogram -> ``(two_column, gutter, peak, left, right)``."""
+    width = page.width
+    coverage = [0] * (int(width) + 2)
+    for line in body:
+        x_from = max(0, int(line.rect[0] + 1))
+        x_to = min(int(width) + 1, int(line.rect[2] - 1))
+        for x in range(x_from, x_to + 1):
+            coverage[x] += 1
+    peak = max(coverage) if coverage else 0
+    low, high = int(0.36 * width), int(0.64 * width)
+    gutter_x = min(range(low, high),
+                   key=lambda x: (coverage[x], abs(x - width / 2.0)))
+    # widen to the centre of the whole low run so the gutter is not a single point
+    start = gutter_x
+    while start > low and coverage[start - 1] <= coverage[gutter_x]:
+        start -= 1
+    end = gutter_x
+    while end < high - 1 and coverage[end + 1] <= coverage[gutter_x]:
+        end += 1
+    gutter = (start + end) / 2.0
+    left_lines = sum(1 for line in body if line.rect[2] <= gutter - 4)
+    right_lines = sum(1 for line in body if line.rect[0] >= gutter + 4)
+    two = (peak >= 4 and coverage[int(gutter)] <= max(1, 0.25 * peak)
+           and left_lines >= 3 and right_lines >= 3)
+    return two, gutter, peak, left_lines, right_lines
+
+
 def _detect_columns(page):
     """Find a real two-column text layout and its gutter, or ``None``.
 
-    A coverage histogram of body text lines across the page has a deep valley at
-    the inter-column gutter of a two-column paper.  Requiring *both* sides to
-    carry several full lines prevents a single-column page with one centred
-    figure from being mistaken for two columns.
+    A coverage histogram of *column body* lines across the page has a deep
+    valley at the inter-column gutter of a two-column paper.  Requiring *both*
+    sides to carry several full lines prevents a single-column page with one
+    centred figure from being mistaken for two columns.
+
+    Two safeguards make this work on mixed front pages (common in Chinese
+    journals): the title, abstract, keywords and DOI are printed as one
+    full-width band above the real two-column body.  Those page-wide lines
+    would fill the histogram valley, so
+
+    * lines wider than ``_WIDE_LINE_FRACTION`` of the text width are excluded
+      from the histogram (they are cross-column furniture, not body columns);
+    * if that still fails, the histogram is recomputed from the lower body
+      band alone, which is where the actual two-column text starts.
+
+    Margins are always taken from *all* text lines, so a page-wide caption or
+    a full-width abstract still defines the true text width for wide figures.
     """
     width = page.width
     height = page.height
@@ -542,27 +618,23 @@ def _detect_columns(page):
     body = [line for line in page.lines
             if line.rect[1] < height - 45 and line.rect[3] > 45
             and (line.rect[2] - line.rect[0]) >= 0.28 * content_width]
-    coverage = [0] * (int(width) + 2)
-    for line in body:
-        x_from = max(0, int(line.rect[0] + 1))
-        x_to = min(int(width) + 1, int(line.rect[2] - 1))
-        for x in range(x_from, x_to + 1):
-            coverage[x] += 1
-    peak = max(coverage) if coverage else 0
-    low, high = int(0.36 * width), int(0.64 * width)
-    gutter_x = min(range(low, high), key=lambda x: (coverage[x], abs(x - width / 2.0)))
-    # widen to the centre of the whole low run so the gutter is not a single point
-    start = gutter_x
-    while start > low and coverage[start - 1] <= coverage[gutter_x]:
-        start -= 1
-    end = gutter_x
-    while end < high - 1 and coverage[end + 1] <= coverage[gutter_x]:
-        end += 1
-    gutter = (start + end) / 2.0
-    left_lines = sum(1 for line in body if line.rect[2] <= gutter - 4)
-    right_lines = sum(1 for line in body if line.rect[0] >= gutter + 4)
-    two = (peak >= 4 and coverage[int(gutter)] <= max(1, 0.25 * peak)
-           and left_lines >= 3 and right_lines >= 3)
+
+    # 1) column body lines only: page-wide front matter / wide captions do not
+    #    vote in the gutter histogram.
+    column_body = [line for line in body
+                   if (line.rect[2] - line.rect[0]) < _WIDE_LINE_FRACTION * content_width]
+    two, gutter, _, _, _ = _column_profile(page, column_body)
+
+    # 2) front-matter fallback: a first page whose title/abstract occupies the
+    #    top band can still have ordinary narrow lines up there (author list,
+    #    short centred headings).  Restrict to the lower body band, where a
+    #    two-column article always prints its real columns.
+    if not two:
+        lower = [line for line in column_body
+                 if line.rect[1] >= _BODY_TOP_FRACTION * height]
+        if lower is not column_body and len(lower) >= 8:
+            two, gutter, _, _, _ = _column_profile(page, lower)
+
     return ColumnLayout(two, gutter, (left_margin, gutter),
                         (gutter, right_margin), left_margin, right_margin)
 
@@ -779,6 +851,17 @@ def _score_candidate(candidate, cap_rect, layout, column, above, wide_caption,
     if wide_caption and candidate.column != "wide":
         score -= 0.16
         reasons.append("图注横跨双栏但候选不是跨栏宽图")
+    if column in ("left", "right") and candidate.column != "wide":
+        # A caption confined to one column must not claim a box that reaches
+        # far into the opposite column: that is the neighbour's prose/plate,
+        # not this figure.  A genuinely page-wide plate is exempt (handled by
+        # the wide-candidate rules above).
+        if column == "left" and box[2] > layout.gutter + _WIDE_REACH:
+            score -= 0.20
+            reasons.append("候选框越过分栏间隙进入右栏，疑似并入邻栏正文")
+        elif column == "right" and box[0] < layout.gutter - _WIDE_REACH:
+            score -= 0.20
+            reasons.append("候选框越过分栏间隙进入左栏，疑似并入邻栏正文")
     if candidate.column == "wide":
         # a wide plate is only credible when no second caption's *artwork*
         # (rather than a distant prose cross-reference) shares its band
@@ -938,6 +1021,29 @@ def _refine_two_column_captions(page, layout, captions):
     return [record[1] for record in by_id.values()]
 
 
+def _tall_image_above_caption(page, caption_line, cap_rect):
+    """Anchor a tall embedded figure whose top falls outside the legacy window."""
+    if _is_prose_mention(caption_line.text):
+        return None
+    left, top, right, _ = cap_rect
+    candidates = []
+    for image in page.images:
+        x0, y0, x1, y1 = image
+        width = x1 - x0
+        overlap = min(right, x1) - max(left, x0)
+        if not (y0 < top - _FIGURE_LOOKBACK and 0 <= top - y1 <= 20
+                and width >= 0.5 * page.width and overlap >= 0.75 * width):
+            continue
+        # Body text between the image and caption breaks the association.
+        if any(line is not caption_line and len(line.text.strip()) > 24
+               and y1 + 1 <= line.rect[1] < top - 1
+               and min(x1, line.rect[2]) > max(x0, line.rect[0])
+               for line in page.lines):
+            continue
+        candidates.append(image)
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def _locate_page(page):
     """Locate every caption on one page, jointly, with columns and candidates.
 
@@ -996,15 +1102,27 @@ def _locate_page(page):
                 }))
                 break
         else:
-            # Legacy single-column / pure-vector path, unchanged in geometry.
-            region = _figure_region(page, line, cap_rect, len(page.drawings))
+            # Legacy single-column / pure-vector path.  ``layout`` is passed so
+            # that on a mixed (front-matter + two-column) page the artwork union
+            # cannot grow across the gutter into the neighbouring column's text.
+            region = _figure_region(page, line, cap_rect, len(page.drawings),
+                                    layout=layout)
             figure_layout = "caption-below"
+            source = "artwork"
+            reasons = ["单栏版面，沿用原有图形区域搜索"]
+            if layout.two_column:
+                reasons.append("混合版面：图形区域按图注所属栏裁剪，避免并入邻栏正文")
+            if region is None:
+                region = _tall_image_above_caption(page, line, cap_rect)
+                if region:
+                    source = "tall-embedded-image"
+                    reasons = ["贴近图注的唯一宽幅内嵌图，使用其完整边界"]
             if region is None:
                 region = _figure_region_above(page, line, cap_rect)
                 figure_layout = "caption-above" if region else "unknown"
             if region is None:
                 continue
-            score, reasons = 0.90, ["单栏版面，沿用原有图形区域搜索"]
+            score = 0.90
             located.append((index, line, match, caption, cap_rect, {
                 "rect": region,
                 "layout": figure_layout,
@@ -1012,7 +1130,7 @@ def _locate_page(page):
                 "column": "full",
                 "confidence": score,
                 "candidates": [{
-                    "box": [round(v, 2) for v in region], "source": "artwork",
+                    "box": [round(v, 2) for v in region], "source": source,
                     "column": "full", "score": score, "reasons": reasons,
                     "image_blocks": [], "xrefs": [],
                 }],

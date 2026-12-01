@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import AppIcon from './components/AppIcon.vue'
 import AuditLauncher from './components/AuditLauncher.vue'
 import AuditWorkspace from './views/AuditWorkspace.vue'
+import ReadingDemo from './views/ReadingDemo.vue'
+import ChartUpload from './views/ChartUpload.vue'
 import ProviderDialog from './components/ProviderDialog.vue'
 import {
   adminToken, checkHealth, defaultProviderId, health, loadProviders,
@@ -15,6 +17,8 @@ const settingsOpen = ref(false)
 const recent = ref([])
 
 const isHome = computed(() => route.name === 'home')
+const isReadingDemo = computed(() => route.name === 'reading-demo')
+const isChartUpload = computed(() => route.name === 'chart-upload')
 const providerLabel = computed(() => {
   if (providersState.loading) return '读取供应商…'
   if (!providers.value.length) return '未配置供应商'
@@ -25,10 +29,18 @@ const providerLabel = computed(() => {
 function parseHash() {
   const raw = (window.location.hash || '').replace(/^#/, '')
   const m = /^\/audit\/([^/?#]+)(?:\?status=([a-z_]+))?/.exec(raw)
+  const demo = /^\/reading-demo/.exec(raw)
+  const upload = /^\/chart-upload/.exec(raw)
   if (m) {
     route.name = 'audit'
     route.id = decodeURIComponent(m[1])
     route.initialStatus = m[2] || 'queued'
+  } else if (demo) {
+    route.name = 'reading-demo'
+    route.id = ''
+  } else if (upload) {
+    route.name = 'chart-upload'
+    route.id = ''
   } else {
     route.name = 'home'
     route.id = ''
@@ -124,6 +136,14 @@ watch(
           <AppIcon name="upload" :size="14" />
           新建核验
         </button>
+        <button class="nav-item" :class="{ active: isReadingDemo }" @click="navigate('#/reading-demo')">
+          <AppIcon name="scan" :size="14" />
+          单图读数演示
+        </button>
+        <button class="nav-item" :class="{ active: isChartUpload }" @click="navigate('#/chart-upload')">
+          <AppIcon name="upload" :size="14" />
+          上传图表核验
+        </button>
         <button class="nav-item" @click="openSettings">
           <AppIcon name="settings" :size="14" />
           供应商设置
@@ -194,6 +214,24 @@ watch(
           </div>
         </section>
 
+        <section class="demo-entry" @click="navigate('#/reading-demo')">
+          <span class="demo-badge">真实数据集样例</span>
+          <div class="demo-copy">
+            <strong>单图读数准确率演示 · s0338</strong>
+            <span>看一张真实论文图、一个中文问题，程序从像素测柱顶与刻度，再从原表复算标准值并显示 ±5% 达标率。</span>
+          </div>
+          <span class="demo-arrow">查看详情 →</span>
+        </section>
+
+        <section class="demo-entry" @click="navigate('#/chart-upload')">
+          <span class="demo-badge">通用上传</span>
+          <div class="demo-copy">
+            <strong>上传单张柱图 + XLSX · 自动文本匹配</strong>
+            <span>读取普通线性竖柱，按表头/类别/系列文字证据匹配源表，逐柱记录并下载 CSV；口径不明一律待复核。</span>
+          </div>
+          <span class="demo-arrow">开始 →</span>
+        </section>
+
         <section class="how">
           <article class="how-card">
             <span class="how-num">01</span>
@@ -239,6 +277,12 @@ watch(
           <button v-if="adminToken" class="token-note" @click="clearToken">管理员令牌已保存在内存（点击清除）</button>
         </footer>
       </div>
+
+      <!-- 单图读数演示页 -->
+      <ReadingDemo v-else-if="isReadingDemo" @exit="goHome" />
+
+      <!-- 通用上传核验页 -->
+      <ChartUpload v-else-if="isChartUpload" @exit="goHome" />
 
       <!-- 任务页 -->
       <AuditWorkspace
@@ -370,6 +414,18 @@ watch(
   border-top: 1px dashed var(--border); padding-top: 9px;
 }
 .card-foot code { font-size: 10.5px; }
+.demo-entry {
+  display: flex; align-items: center; gap: 14px;
+  background: linear-gradient(100deg, var(--primary-soft), var(--surface) 55%);
+  border: 1px solid var(--primary-line); border-radius: var(--radius-lg);
+  padding: 13px 16px; cursor: pointer; box-shadow: var(--shadow-sm);
+}
+.demo-entry:hover { border-color: var(--primary); transform: translateY(-1px); }
+.demo-badge { font-size: 10px; color: var(--primary); border: 1px solid var(--primary-line); background: var(--surface); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.demo-copy { display: flex; flex-direction: column; gap: 3px; }
+.demo-copy strong { font-size: 13px; font-weight: 680; }
+.demo-copy span { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.demo-arrow { margin-left: auto; font-size: 12px; color: var(--primary); white-space: nowrap; }
 .how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .how-card {
   position: relative;

@@ -22,9 +22,9 @@ import os
 import uuid
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, Response, jsonify, request, send_file
 
-from . import config, db, demo_scope, pipeline, profiles, providers, report_bundle, security
+from . import config, db, demo_scope, pipeline, profiles, providers, read_demo, report_bundle, security
 from .util import to_jsonable, utc_now
 
 AUDIT_STATUSES = {"queued", "running", "awaiting_review", "completed", "failed"}
@@ -181,6 +181,88 @@ def _safe_name(filename, fallback):
 # --------------------------------------------------------------------------- #
 
 def _register_routes(app):
+    @app.get("/api/reading-demo")
+    def reading_demo():
+        """Locked single-sample chart reading demo (s0338). No path params."""
+        from .read_demo import DemoUnavailable
+        try:
+            return jsonify(read_demo.build_payload())
+        except DemoUnavailable as exc:
+            return _error(str(exc), 503)
+        except Exception as exc:  # defensive: fail closed, never guess a value
+            app.logger.exception("reading demo failed")
+            return _error("单图读数演示暂不可用：%s" % type(exc).__name__, 503)
+
+    @app.get("/api/reading-demo/image")
+    def reading_demo_image():
+        """The actual locked dataset image (no arbitrary file access)."""
+        from .read_demo import DemoUnavailable, _paths
+        try:
+            fig, _ = _paths()
+            return send_file(str(fig), mimetype="image/png", as_attachment=False)
+        except DemoUnavailable as exc:
+            return _error(str(exc), 503)
+
+    @app.post("/api/chart-upload/analyze")
+    def chart_upload_analyze():
+        """Generic single-chart MVP: image + xlsx -> per-bar records (no path args)."""
+        from .chart_upload import ChartUploadError, analyze
+        image = request.files.get("image")
+        source = request.files.get("source")
+        if image is None or not image.filename:
+            return _error("请上传柱状图（PNG/JPEG）")
+        if not image.filename.lower().endswith((".png", ".jpg", ".jpeg")):
+            return _error("image 仅支持 PNG/JPEG")
+        if source and not source.filename.lower().endswith((".xlsx", ".xlsm")):
+            return _error("source 仅支持 XLSX")
+        try:
+            return jsonify(analyze(image.read(), source.read() if source else None))
+        except ChartUploadError as exc:
+            return _error(str(exc), 422)
+        except Exception as exc:
+            app.logger.exception("chart upload analyze failed")
+            return _error("读图/读表失败：%s" % type(exc).__name__, 422)
+
+    @app.post("/api/chart-upload/batch")
+    def chart_upload_batch():
+        """JSON list of {label, image_dataurl, source_dataurl, expected?} -> batch metrics."""
+        import base64
+        from .chart_upload import analyze_batch
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, list):
+            return _error("需要 JSON 数组")
+        pairs = []
+        for item in payload:
+            if not isinstance(item, dict):
+                return _error("批次项必须是对象")
+            def decode(field, kind):
+                v = item.get(field) or ""
+                if v.startswith("data:"):
+                    v = v.split(",", 1)[-1]
+                try:
+                    return base64.b64decode(v)
+                except Exception:
+                    raise ValueError("%s 不是合法的 base64" % field)
+            try:
+                pairs.append((decode("image_dataurl", "image"),
+                              decode("source_dataurl", "source"),
+                              item.get("label") or "", item.get("expected")))
+            except ValueError as exc:
+                return _error(str(exc), 400)
+        return jsonify(analyze_batch(pairs))
+
+    @app.post("/api/chart-upload/csv")
+    def chart_upload_csv():
+        """Convert the analyze JSON body to CSV for download (no re-read)."""
+        from .chart_upload import to_csv
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or "bars" not in payload:
+            return _error("需要分析结果 JSON")
+        csv = to_csv(payload)
+        return Response(csv, mimetype="text/csv; charset=utf-8",
+                              headers={"Content-Disposition":
+                                       'attachment; filename="chart_bars.csv"'})
+
     @app.get("/api/health")
     def health():
         return jsonify({

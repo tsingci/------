@@ -27,6 +27,7 @@ from backend import pdfdoc  # noqa: E402
 
 SAMPLE = BASE / "论文" / "新论文.pdf"
 ELIFE = BASE / "论文" / "Rudgalvyte-et-al-eLife-103497.pdf"
+FRONT_MATTER = BASE / "论文" / "333.pdf"
 
 
 # --------------------------------------------------------------------------- #
@@ -176,8 +177,11 @@ def test_real_paper_prose_cross_reference_is_not_a_caption():
 @pytest.mark.skipif(not SAMPLE.is_file(), reason="real sample PDF not present")
 def test_real_paper_cli_manifest_and_direct_png(tmp_path):
     manifest, out = _manifest_for(SAMPLE, tmp_path, "real")
-    assert manifest["version"] == 3, "old manifest version stays compatible"
-    assert manifest["schema_extension"] == 4
+    # The manifest keeps the CLI's current version constants; reading them
+    # (instead of hardcoding a number) keeps this location regression valid
+    # across version bumps.
+    assert manifest["version"] == ef.TOOL_VERSION
+    assert manifest["schema_extension"] == ef.SCHEMA_EXTENSION
     fig11 = next(e for e in manifest["figures"]
                  if e["figure_number"] == "11" and e["page"] == 10)
     fig12 = next(e for e in manifest["figures"]
@@ -439,3 +443,86 @@ def test_old_manifest_is_still_readable_by_enrich_existing(tmp_path):
     manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2),
                              encoding="utf-8")
     assert ef.main([str(pdf), "--output", str(out), "--enrich-existing"]) == 0
+
+
+# --------------------------------------------------------------------------- #
+# mixed front page: full-width title / abstract above a real two-column body
+# --------------------------------------------------------------------------- #
+
+def _front_matter_pdf(path):
+    """First page of a journal: page-wide title/abstract, two body columns.
+
+    The figure sits in the RIGHT column; the LEFT column is ordinary prose.
+    A naive whole-page column histogram sees the abstract band as a single
+    column and would hand the right-column caption the left column's text.
+    """
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=595, height=842)
+        # page-wide front matter (title + abstract spanning both columns)
+        page.insert_text((60, 60),
+                         "A Full Width Title That Spans Both Columns Of The Page",
+                         fontsize=14)
+        for row in range(6):
+            page.insert_text((42, 90 + row * 20),
+                             "Abstract text spanning the entire page width, line %d, "
+                             "which bridges the inter-column gutter completely." % row,
+                             fontsize=9)
+        page.insert_text((60, 220),
+                         "Keywords: robot; vision; layout; column detection",
+                         fontsize=9)
+        # real two-column body below the front matter
+        _body_column(page, 42, 285, 20)
+        _body_column(page, 307, 285, 20)
+        # one right-column bitmap figure + its caption
+        _image_cluster(page, [(316, 400, 544, 660)])
+        page.insert_text((316, 678), "Fig. 1. Internal design principle of the robot.",
+                         fontsize=9)
+        doc.save(path)
+    return Path(path)
+
+
+def test_front_matter_two_column_layout_is_detected(tmp_path):
+    """Page-wide title/abstract must not hide the real two-column body."""
+    pdf = _front_matter_pdf(tmp_path / "front.pdf")
+    document = pdfdoc.load_document(pdf)
+    layout = pdfdoc._detect_columns(document.page(1))
+    assert layout.two_column is True, "front matter must not mask the body gutter"
+    assert 280 < layout.gutter < 315
+
+
+def test_front_matter_figure_crop_stays_in_its_own_column(tmp_path):
+    """The right-column figure must not absorb left-column prose or the header."""
+    pdf = _front_matter_pdf(tmp_path / "front.pdf")
+    manifest, out = _manifest_for(pdf, tmp_path, "front_out")
+    figure, = [e for e in manifest["figures"] if not e.get("parent_id")]
+    assert figure["column"] == "right"
+    assert figure["layout_type"] == "two-column"
+    assert figure["rect"][0] > 300, "crop must not reach into the left column"
+    assert figure["rect"][1] > 280, "crop must not reach up into the abstract band"
+    assert (out / figure["png"]).is_file()
+
+
+@pytest.mark.skipif(not FRONT_MATTER.is_file(), reason="333.pdf not present")
+def test_real_front_matter_figure_is_column_confined():
+    """333.pdf p1: 图1 lives in the right column under a page-wide abstract."""
+    document = pdfdoc.load_document(FRONT_MATTER)
+    fig1 = next(f for f in document.figures if f.page == 1)
+    assert fig1.column == "right"
+    assert fig1.layout_type == "two-column"
+    # the real artwork is [316.75, 269.57, 543.52, 524.09]; the old bug
+    # produced [38.34, 218.63, 547.52, 528.51] (left prose + header)
+    assert fig1.rect[0] > 300, "no left-column body text in the crop"
+    assert fig1.rect[1] > 250, "no page header / abstract in the crop"
+    assert fig1.rect[2] > 530 and fig1.rect[3] > 510, "artwork fully included"
+    assert fig1.candidates[0]["source"] == "image-cluster"
+
+
+@pytest.mark.skipif(not FRONT_MATTER.is_file(), reason="333.pdf not present")
+def test_real_front_matter_other_figures_are_unchanged():
+    """Wide / mixed / right-column figures on later pages keep their boxes."""
+    document = pdfdoc.load_document(FRONT_MATTER)
+    by_number = {f.number: f for f in document.figures}
+    assert [round(v, 1) for v in by_number["2"].rect] == [151.6, 68.3, 443.6, 357.3]
+    assert [round(v, 1) for v in by_number["3"].rect] == [144.6, 649.6, 450.6, 750.8]
+    assert [round(v, 1) for v in by_number["4"].rect] == [326.9, 68.3, 533.4, 272.4]
+    assert by_number["2"].column == "wide" and by_number["4"].column == "right"
