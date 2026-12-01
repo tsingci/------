@@ -1,4 +1,4 @@
-gpt6.2sol medium思考强度负责规划和验收
+gpt6Luna high思考强度负责规划和验收
 
 根据规划执行任务 通过dsh-baton交给dsh执行，
 
