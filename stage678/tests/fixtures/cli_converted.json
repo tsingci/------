@@ -1,0 +1,37 @@
+{
+  "format": "chartaudit.chart_reading",
+  "version": 1,
+  "chart": {
+    "title": "图1 各组准确率",
+    "chart_type": "bar",
+    "unit": "%",
+    "axis_name": null,
+    "subfigure": null
+  },
+  "points": [
+    {
+      "category": "T30",
+      "series": "实验组",
+      "value": null,
+      "status": "unknown"
+    },
+    {
+      "category": "T30",
+      "series": "对照组",
+      "value": null,
+      "status": "unknown"
+    },
+    {
+      "category": "T60",
+      "series": "实验组",
+      "value": null,
+      "status": "unknown"
+    },
+    {
+      "category": "T60",
+      "series": "对照组",
+      "value": null,
+      "status": "unknown"
+    }
+  ]
+}

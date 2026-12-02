@@ -1,0 +1,63 @@
+{
+  "format": "chartaudit.mapping",
+  "version": 1,
+  "status": "user_selected",
+  "selected_region_id": "r2",
+  "candidates": [
+    {
+      "region_id": "r1",
+      "sheet": "Mixed",
+      "range": "A1:C3",
+      "score": 0.2,
+      "evidence": [
+        "单位一致：%",
+        "类别集合重合度 0.00（图 3 类 / 表 2 类）",
+        "系列集合重合度 0.00（图 2 组 / 表 2 组）"
+      ]
+    },
+    {
+      "region_id": "r2",
+      "sheet": "Mixed",
+      "range": "F1:G3",
+      "score": 0.0,
+      "evidence": [
+        "单位不一致：图「%」 vs 表「ms」",
+        "类别集合重合度 0.00（图 3 类 / 表 2 类）",
+        "系列集合重合度 0.00（图 2 组 / 表 1 组）"
+      ]
+    }
+  ],
+  "point_keys": [
+    {
+      "category": "T30",
+      "series": "实验组",
+      "key": "t30||实验组"
+    },
+    {
+      "category": "T30",
+      "series": "对照组",
+      "key": "t30||对照组"
+    },
+    {
+      "category": "T60",
+      "series": "实验组",
+      "key": "t60||实验组"
+    },
+    {
+      "category": "T60",
+      "series": "对照组",
+      "key": "t60||对照组"
+    },
+    {
+      "category": "T90",
+      "series": "实验组",
+      "key": "t90||实验组"
+    },
+    {
+      "category": "T90",
+      "series": "对照组",
+      "key": "t90||对照组"
+    }
+  ],
+  "policy": "图表读数独立保存，匹配过程只读不写，标准值不进入读图输入"
+}

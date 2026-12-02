@@ -1,0 +1,93 @@
+{
+  "format": "chartaudit.scored",
+  "version": 1,
+  "selected_region_id": "r1",
+  "summary": {
+    "total_points": 6,
+    "comparable_points": 5,
+    "correct": 4,
+    "incorrect": 1,
+    "review": 1,
+    "accuracy": 0.8,
+    "accuracy_strict": 0.6667,
+    "coverage": 0.8333,
+    "tolerance": {
+      "abs": 0.0,
+      "rel": 0.05
+    }
+  },
+  "point_results": [
+    {
+      "category": "T30",
+      "series": "实验组",
+      "chart_value": 60.2,
+      "standard_value": 60.0,
+      "abs_error": 0.2,
+      "allowed_error": 3.0,
+      "result": "correct",
+      "source_sheet": "Figure1",
+      "source_cell": "B2",
+      "reason": "误差 0.2 在允许误差 3 内"
+    },
+    {
+      "category": "T30",
+      "series": "对照组",
+      "chart_value": 50.0,
+      "standard_value": 50.0,
+      "abs_error": 0.0,
+      "allowed_error": 2.5,
+      "result": "correct",
+      "source_sheet": "Figure1",
+      "source_cell": "C2",
+      "reason": "误差 0 在允许误差 2.5 内"
+    },
+    {
+      "category": "T60",
+      "series": "实验组",
+      "chart_value": 80.0,
+      "standard_value": 80.0,
+      "abs_error": 0.0,
+      "allowed_error": 4.0,
+      "result": "correct",
+      "source_sheet": "Figure1",
+      "source_cell": "B3",
+      "reason": "误差 0 在允许误差 4 内"
+    },
+    {
+      "category": "T60",
+      "series": "对照组",
+      "chart_value": null,
+      "standard_value": null,
+      "abs_error": null,
+      "allowed_error": null,
+      "result": "review",
+      "source_sheet": null,
+      "source_cell": null,
+      "reason": "图表读数不清或缺失，列为待复核"
+    },
+    {
+      "category": "T90",
+      "series": "实验组",
+      "chart_value": 99.0,
+      "standard_value": 90.0,
+      "abs_error": 9.0,
+      "allowed_error": 4.5,
+      "result": "incorrect",
+      "source_sheet": "Figure1",
+      "source_cell": "B4",
+      "reason": "误差 9 超过允许误差 4.5"
+    },
+    {
+      "category": "T90",
+      "series": "对照组",
+      "chart_value": 55.0,
+      "standard_value": 55.0,
+      "abs_error": 0.0,
+      "allowed_error": 2.75,
+      "result": "correct",
+      "source_sheet": "Figure1",
+      "source_cell": "C4",
+      "reason": "误差 0 在允许误差 2.75 内"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+﻿类别,系列,数值,单位,来源工作表,原单元格,状态
+T30,实验组,60.0,%,Figure1,B2,ok
+T30,对照组,50.0,%,Figure1,C2,ok
+T60,实验组,80.0,%,Figure1,B3,ok
+T60,对照组,,%,Figure1,C3,pending_review
+T90,实验组,90.0,%,Figure1,B4,ok
+T90,对照组,55.0,%,Figure1,C4,ok

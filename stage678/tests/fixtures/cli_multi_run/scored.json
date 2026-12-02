@@ -1,0 +1,93 @@
+{
+  "format": "chartaudit.scored",
+  "version": 1,
+  "selected_region_id": "r2",
+  "summary": {
+    "total_points": 6,
+    "comparable_points": 0,
+    "correct": 0,
+    "incorrect": 0,
+    "review": 6,
+    "accuracy": null,
+    "accuracy_strict": 0.0,
+    "coverage": 0.0,
+    "tolerance": {
+      "abs": 0.0,
+      "rel": 0.05
+    }
+  },
+  "point_results": [
+    {
+      "category": "T30",
+      "series": "实验组",
+      "chart_value": 60.2,
+      "standard_value": null,
+      "abs_error": null,
+      "allowed_error": null,
+      "result": "review",
+      "source_sheet": null,
+      "source_cell": null,
+      "reason": "标准表中找不到类别+系列对应的记录，无法对齐"
+    },
+    {
+      "category": "T30",
+      "series": "对照组",
+      "chart_value": 50.0,
+      "standard_value": null,
+      "abs_error": null,
+      "allowed_error": null,
+      "result": "review",
+      "source_sheet": null,
+      "source_cell": null,
+      "reason": "标准表中找不到类别+系列对应的记录，无法对齐"
+    },
+    {
+      "category": "T60",
+      "series": "实验组",
+      "chart_value": 80.0,
+      "standard_value": null,
+      "abs_error": null,
+      "allowed_error": null,
+      "result": "review",
+      "source_sheet": null,
+      "source_cell": null,
+      "reason": "标准表中找不到类别+系列对应的记录，无法对齐"
+    },
+    {
+      "category": "T60",
+      "series": "对照组",
+      "chart_value": null,
+      "standard_value": null,
+      "abs_error": null,
+      "allowed_error": null,
+      "result": "review",
+      "source_sheet": null,
+      "source_cell": null,
+      "reason": "图表读数不清或缺失，列为待复核"
+    },
+    {
+      "category": "T90",
+      "series": "实验组",
+      "chart_value": 99.0,
+      "standard_value": null,
+      "abs_error": null,
+      "allowed_error": null,
+      "result": "review",
+      "source_sheet": null,
+      "source_cell": null,
+      "reason": "标准表中找不到类别+系列对应的记录，无法对齐"
+    },
+    {
+      "category": "T90",
+      "series": "对照组",
+      "chart_value": 55.0,
+      "standard_value": null,
+      "abs_error": null,
+      "allowed_error": null,
+      "result": "review",
+      "source_sheet": null,
+      "source_cell": null,
+      "reason": "标准表中找不到类别+系列对应的记录，无法对齐"
+    }
+  ]
+}

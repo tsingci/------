@@ -1,0 +1,105 @@
+{
+  "format": "chartaudit.organize_result",
+  "version": 1,
+  "source_file": "stage678\\tests\\fixtures\\multi_region.xlsx",
+  "status": "ready",
+  "region_count": 2,
+  "selected_region_id": "r2",
+  "regions": [
+    {
+      "region_id": "r1",
+      "sheet": "Mixed",
+      "range": "A1:C3",
+      "header_cell": "A1",
+      "layout": "wide",
+      "category_col": "A",
+      "series_cols": [
+        "B",
+        "C"
+      ],
+      "series_col": null,
+      "value_col": null,
+      "unit": "%",
+      "confidence": 0.95,
+      "anchors": [
+        "识别为宽表：列「类别」存类别，2 个数值列各自对应一个系列",
+        "表头单位识别为「%」"
+      ],
+      "preview": {
+        "headers": [
+          "类别",
+          "实验组 (%)",
+          "对照组 (%)"
+        ],
+        "rows": [
+          [
+            "A1",
+            10,
+            8
+          ],
+          [
+            "A2",
+            12,
+            9
+          ]
+        ]
+      }
+    },
+    {
+      "region_id": "r2",
+      "sheet": "Mixed",
+      "range": "F1:G3",
+      "header_cell": "F1",
+      "layout": "wide",
+      "category_col": "F",
+      "series_cols": [
+        "G"
+      ],
+      "series_col": null,
+      "value_col": null,
+      "unit": "ms",
+      "confidence": 0.95,
+      "anchors": [
+        "识别为宽表：列「类别」存类别，1 个数值列各自对应一个系列",
+        "表头单位识别为「ms」"
+      ],
+      "preview": {
+        "headers": [
+          "类别",
+          "测量值 (ms)"
+        ],
+        "rows": [
+          [
+            "B1",
+            100
+          ],
+          [
+            "B2",
+            120
+          ]
+        ]
+      }
+    }
+  ],
+  "records": [
+    {
+      "category": "B1",
+      "series": "测量值",
+      "value": 100.0,
+      "unit": "ms",
+      "source_sheet": "Mixed",
+      "source_cell": "G2",
+      "status": "ok"
+    },
+    {
+      "category": "B2",
+      "series": "测量值",
+      "value": 120.0,
+      "unit": "ms",
+      "source_sheet": "Mixed",
+      "source_cell": "G3",
+      "status": "ok"
+    }
+  ],
+  "standard_csv": "stage678\\tests\\fixtures\\multi_region_standard.csv"
+}

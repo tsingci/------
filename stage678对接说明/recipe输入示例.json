@@ -1,0 +1,13 @@
+{
+  "aggregate": "direct",
+  "column": "study_count",
+  "computed_value": 33.0,
+  "derived_columns": [],
+  "file": "content/supplements/674843_file02.xlsx",
+  "normalization": {
+    "reference": null,
+    "type": "none"
+  },
+  "row_filter": "name == 'transmembrane transport'",
+  "sheet": "S5 - Sig. GO"
+}

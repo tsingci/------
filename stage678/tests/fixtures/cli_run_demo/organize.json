@@ -1,0 +1,167 @@
+{
+  "format": "chartaudit.organize_result",
+  "version": 1,
+  "source_file": "stage678\\tests\\fixtures\\figure1.xlsx",
+  "status": "ready",
+  "region_count": 1,
+  "selected_region_id": "r1",
+  "regions": [
+    {
+      "region_id": "r1",
+      "sheet": "Figure1",
+      "range": "A1:C4",
+      "header_cell": "A1",
+      "layout": "wide",
+      "category_col": "A",
+      "series_cols": [
+        "B",
+        "C"
+      ],
+      "series_col": null,
+      "value_col": null,
+      "unit": "%",
+      "confidence": 0.95,
+      "anchors": [
+        "识别为宽表：列「类别」存类别，2 个数值列各自对应一个系列",
+        "表头单位识别为「%」"
+      ],
+      "preview": {
+        "headers": [
+          "类别",
+          "实验组 (%)",
+          "对照组 (%)"
+        ],
+        "rows": [
+          [
+            "T30",
+            60,
+            50
+          ],
+          [
+            "T60",
+            80,
+            null
+          ],
+          [
+            "T90",
+            90,
+            55
+          ]
+        ]
+      },
+      "_records": [
+        {
+          "category": "T30",
+          "series": "实验组",
+          "value": 60.0,
+          "unit": "%",
+          "source_sheet": "Figure1",
+          "source_cell": "B2",
+          "status": "ok"
+        },
+        {
+          "category": "T30",
+          "series": "对照组",
+          "value": 50.0,
+          "unit": "%",
+          "source_sheet": "Figure1",
+          "source_cell": "C2",
+          "status": "ok"
+        },
+        {
+          "category": "T60",
+          "series": "实验组",
+          "value": 80.0,
+          "unit": "%",
+          "source_sheet": "Figure1",
+          "source_cell": "B3",
+          "status": "ok"
+        },
+        {
+          "category": "T60",
+          "series": "对照组",
+          "value": null,
+          "unit": "%",
+          "source_sheet": "Figure1",
+          "source_cell": "C3",
+          "status": "pending_review"
+        },
+        {
+          "category": "T90",
+          "series": "实验组",
+          "value": 90.0,
+          "unit": "%",
+          "source_sheet": "Figure1",
+          "source_cell": "B4",
+          "status": "ok"
+        },
+        {
+          "category": "T90",
+          "series": "对照组",
+          "value": 55.0,
+          "unit": "%",
+          "source_sheet": "Figure1",
+          "source_cell": "C4",
+          "status": "ok"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "category": "T30",
+      "series": "实验组",
+      "value": 60.0,
+      "unit": "%",
+      "source_sheet": "Figure1",
+      "source_cell": "B2",
+      "status": "ok"
+    },
+    {
+      "category": "T30",
+      "series": "对照组",
+      "value": 50.0,
+      "unit": "%",
+      "source_sheet": "Figure1",
+      "source_cell": "C2",
+      "status": "ok"
+    },
+    {
+      "category": "T60",
+      "series": "实验组",
+      "value": 80.0,
+      "unit": "%",
+      "source_sheet": "Figure1",
+      "source_cell": "B3",
+      "status": "ok"
+    },
+    {
+      "category": "T60",
+      "series": "对照组",
+      "value": null,
+      "unit": "%",
+      "source_sheet": "Figure1",
+      "source_cell": "C3",
+      "status": "pending_review"
+    },
+    {
+      "category": "T90",
+      "series": "实验组",
+      "value": 90.0,
+      "unit": "%",
+      "source_sheet": "Figure1",
+      "source_cell": "B4",
+      "status": "ok"
+    },
+    {
+      "category": "T90",
+      "series": "对照组",
+      "value": 55.0,
+      "unit": "%",
+      "source_sheet": "Figure1",
+      "source_cell": "C4",
+      "status": "ok"
+    }
+  ],
+  "standard_csv": "stage678\\tests\\fixtures\\figure1_standard.csv"
+}

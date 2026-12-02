@@ -1,0 +1,49 @@
+{
+  "format": "chartaudit.chart_reading",
+  "version": 1,
+  "chart": {
+    "title": "图1 各组准确率",
+    "chart_type": "bar",
+    "unit": "%",
+    "axis_name": "准确率",
+    "subfigure": "1A"
+  },
+  "points": [
+    {
+      "category": "T30",
+      "series": "实验组",
+      "value": 60.2,
+      "status": "ok"
+    },
+    {
+      "category": "T30",
+      "series": "对照组",
+      "value": 50.0,
+      "status": "ok"
+    },
+    {
+      "category": "T60",
+      "series": "实验组",
+      "value": 80.0,
+      "status": "ok"
+    },
+    {
+      "category": "T60",
+      "series": "对照组",
+      "value": null,
+      "status": "unknown"
+    },
+    {
+      "category": "T90",
+      "series": "实验组",
+      "value": 99.0,
+      "status": "ok"
+    },
+    {
+      "category": "T90",
+      "series": "对照组",
+      "value": 55.0,
+      "status": "ok"
+    }
+  ]
+}
